@@ -25,6 +25,15 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 
 These changes preserve the existing dashboard/sidebar look and the PostgreSQL-backed dealer/customer business logic. They are **not** the discarded 3D showroom redesign.
 
+## Expanded inventory, service mileage and startup checks
+- The sample seeder tops up all five vehicle categories to at least five sold and five in stock (50 vehicles on a fresh database). Existing extra records are not deleted; the 18 existing training GPS routes are unchanged.
+- Fictional dealership, customer and team names replace generic demo names; contact placeholders use non-dialable 01X numbers. Sample credentials, prices and simulated locations must not be mistaken for real business data.
+- Booking requests now require customer-reported mileage, saved separately from actual intake mileage. A booking cannot reduce the recorded odometer; the dealer verifies the reading on arrival.
+- The parts catalog now has 65 sample listings across 15 categories, including engine oil viscosity/pack-size variants, drivetrain fluids, cooling, AC, steering, fuel, batteries and accessories. Always verify actual manufacturer fitment.
+- The cursor effect is a bounded smoke-particle canvas, disabled for reduced motion and touch. Decorative sparkle icons are replaced with operational icons.
+- The local launcher checks API compilation, initializes and seeds PostgreSQL, then waits for database-backed /api/health before starting Vite. A separate CI workflow tests database initialization, repeatable seeding, authentication, fleet counts, parts and booking mileage on a disposable PostgreSQL instance.
+- Existing Codespace data is preserved. Stop the old processes, pull main and run npm run demo. If readiness fails, the terminal identifies the startup error; do not reset the database just to fix a connection issue.
+
 ## Roadside teams, messaging and spare parts
 - Roadside acceptance is separate from team assignment. The team field appears only in assignment or active dispatch stages; four demo mobile teams are seeded separately from ten workshop mechanics. A mobile team can be assigned only if its vehicle capabilities match and it is available.
 - Demo seeding adds six sales to three fictional buyer accounts, producing eight sold and ten in-stock vehicles on a fresh demo database. The default customer retains two owned vehicles. Existing sales and real customer assignments are not overwritten by the additional sale seed.
