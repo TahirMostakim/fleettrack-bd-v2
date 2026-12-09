@@ -7,4 +7,5 @@ import './premium.css';
 import './brand-logo.css';
 import './form-legibility.css';
 import './page-themes.css';
+import './vehicle-picker.css';
 createRoot(document.getElementById('root')!).render(<React.StrictMode><ScreenErrorBoundary><App/></ScreenErrorBoundary></React.StrictMode>);
