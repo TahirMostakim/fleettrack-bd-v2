@@ -172,14 +172,14 @@ app.get('/api/overview',async(req,res)=>{
     WHERE v.gps_consent=true AND v.customer_id=c.owner_id
       AND c.shared_at>now()-interval '24 hours' ${user.role==='dealer'?'':'AND c.owner_id=$1'}
     ORDER BY c.shared_at DESC`,scope)).rows;
-  const bookings=(await query(`SELECT b.*,v.make,v.model,c.name AS center_name FROM service_bookings b JOIN vehicles v ON b.vehicle_id=v.id JOIN service_centers c ON c.id=b.center_id ${user.role==='dealer'?'':'WHERE b.customer_id=$1'} ORDER BY b.created_at DESC`,scope)).rows;
+  const bookings=(await query(`SELECT b.*,v.make,v.model,c.name AS center_name,t.name AS technician_name FROM service_bookings b JOIN vehicles v ON b.vehicle_id=v.id JOIN service_centers c ON c.id=b.center_id LEFT JOIN technicians t ON t.id=b.technician_id ${user.role==='dealer'?'':'WHERE b.customer_id=$1'} ORDER BY b.created_at DESC`,scope)).rows;
   const requests=(await query(`SELECT r.*,v.make,v.model,t.name AS technician_name,t.phone AS technician_phone FROM roadside_requests r JOIN vehicles v ON v.id=r.vehicle_id LEFT JOIN technicians t ON t.id=r.technician_id ${user.role==='dealer'?'':'WHERE r.customer_id=$1'} ORDER BY r.created_at DESC`,scope)).rows;
   const services=(await query(`SELECT s.*,v.make,v.model FROM service_records s JOIN vehicles v ON v.id=s.vehicle_id ${user.role==='dealer'?'':'WHERE v.customer_id=$1'} ORDER BY s.completed_on DESC LIMIT 100`,scope)).rows;
   const documents=(await query(`SELECT d.*,v.make,v.model FROM documents d JOIN vehicles v ON v.id=d.vehicle_id ${user.role==='dealer'?'':'WHERE v.customer_id=$1'} ORDER BY d.expires_on NULLS LAST`,scope)).rows;
   const centers=(await query('SELECT * FROM service_centers ORDER BY name')).rows;
   const packages=(await query('SELECT p.*,c.name AS center_name FROM service_packages p JOIN service_centers c ON c.id=p.center_id ORDER BY c.name,p.name')).rows;
   const technicians=user.role==='dealer' ? (await query(`SELECT t.*,c.name AS center_name,
-    EXISTS(SELECT 1 FROM roadside_requests r WHERE r.technician_id=t.id AND r.status NOT IN ('completed','cancelled')) AS busy
+    (EXISTS(SELECT 1 FROM roadside_requests r WHERE r.technician_id=t.id AND r.status NOT IN ('completed','cancelled')) OR EXISTS(SELECT 1 FROM service_bookings b WHERE b.technician_id=t.id AND b.status NOT IN ('completed','cancelled'))) AS busy
     FROM technicians t JOIN service_centers c ON c.id=t.center_id ORDER BY t.name`)).rows : [];
   const sales=user.role==='dealer' ? (await query('SELECT s.*,v.make,v.model,u.full_name AS customer_name FROM sales s JOIN vehicles v ON v.id=s.vehicle_id JOIN users u ON u.id=s.customer_id ORDER BY s.sold_at DESC')).rows : [];
   const customers=user.role==='dealer' ? (await query("SELECT id,full_name,email,phone FROM users WHERE role='customer' ORDER BY full_name")).rows : [];
@@ -305,8 +305,8 @@ app.post('/api/packages',requireDealer,async(req,res)=>{
   broadcast();res.status(201).json(rows[0]);
 });
 app.post('/api/technicians',requireDealer,async(req,res)=>{
-  const data=z.object({name:inputText(),phone:inputText(),center_id:idText,categories:z.array(category).min(1)}).parse(req.body);
-  const {rows}=await query('INSERT INTO technicians(name,phone,center_id,categories) VALUES($1,$2,$3,$4) RETURNING *',[data.name,data.phone,data.center_id,data.categories]);
+  const data=z.object({name:inputText(),phone:inputText(),center_id:idText,categories:z.array(category).min(1),specialty:z.string().trim().max(120).default('General maintenance')}).parse(req.body);
+  const {rows}=await query('INSERT INTO technicians(name,phone,center_id,categories,specialty) VALUES($1,$2,$3,$4,$5) RETURNING *',[data.name,data.phone,data.center_id,data.categories,data.specialty]);
   broadcast();res.status(201).json(rows[0]);
 });
 app.post('/api/bookings',async(req,res)=>{
@@ -321,34 +321,74 @@ app.post('/api/bookings',async(req,res)=>{
   await notifyDealers(`booking:${rows[0].id}:new`,'New service booking',`Booking ${rows[0].id.slice(0,8)} requires confirmation.`);
   broadcast();res.status(201).json(rows[0]);
 });
+app.post('/api/workshop/intake',requireDealer,async(req,res)=>{
+  const data=z.object({vehicle_id:idText,center_id:idText,service_type:inputText(),notes:z.string().default(''),intake_mileage:integer}).parse(req.body);
+  const result=await transaction(async db=>{
+    const v=(await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE',[data.vehicle_id])).rows[0];
+    ensure(v&&v.customer_id,400,'Choose a sold vehicle linked to a customer');
+    ensure(data.intake_mileage>=v.mileage,400,'Odometer cannot decrease');
+    const exists=(await db.query("SELECT id FROM service_bookings WHERE vehicle_id=$1 AND status NOT IN ('completed','cancelled')",[v.id])).rows[0];
+    ensure(!exists,409,'Vehicle already has an open service booking; use that booking');
+    await db.query('UPDATE vehicles SET mileage=$2 WHERE id=$1',[v.id,data.intake_mileage]);
+    const row=(await db.query(`INSERT INTO service_bookings(vehicle_id,customer_id,center_id,service_type,requested_date,confirmed_date,status,notes,checked_in_at,intake_mileage)
+       VALUES($1,$2,$3,$4,$5,$5,'confirmed',$6,now(),$7) RETURNING *`,[v.id,v.customer_id,data.center_id,data.service_type,today(),data.notes,data.intake_mileage])).rows[0];
+    await notice(v.customer_id,'booking:'+row.id+':intake','Vehicle checked in','Your vehicle has arrived at the workshop.',db);
+    return row;
+  });broadcast([result.customer_id]);res.status(201).json(result);
+});
 app.patch('/api/bookings/:id',requireDealer,async(req,res)=>{
   const data=z.object({status:z.enum(['pending','confirmed','in_progress','completed','cancelled']),confirmed_date:optionalDate,
-    final_charge:z.union([price,z.null()]).optional(),notes:z.string().optional()}).parse(req.body);
+    final_charge:z.union([price,z.null()]).optional(),notes:z.string().optional(),technician_id:z.union([idText,z.null()]).optional(),check_in:z.boolean().optional(),intake_mileage:integer.optional(),quality_checked:z.boolean().optional()}).parse(req.body);
   const outcome=await transaction(async db=>{
     const current=(await db.query('SELECT * FROM service_bookings WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];ensure(current,404,'Booking not found');
     ensure(validTransition(bookingTransitions,current.status,data.status),409,'Invalid booking status transition');
+    ensure(!['completed','cancelled'].includes(current.status),409,'Closed workshop jobs cannot be changed');
+    const technician=data.technician_id===undefined?current.technician_id:data.technician_id;
+    const checkedIn=current.checked_in_at||data.check_in===true;
+    const quality=data.quality_checked??current.quality_checked;
+    const v=(await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE',[current.vehicle_id])).rows[0];
+    if(data.check_in&&!current.checked_in_at){
+      ensure(data.intake_mileage!==undefined&&data.intake_mileage>=v.mileage,400,'Enter the actual intake odometer (not less than current)');
+      ensure(['confirmed','in_progress'].includes(data.status),400,'Confirm booking before check-in');
+      await db.query('UPDATE vehicles SET mileage=$2 WHERE id=$1',[v.id,data.intake_mileage]);
+    }
+    if(technician&&!['completed','cancelled'].includes(data.status)){
+      ensure(checkedIn,400,'Check in the vehicle before assigning a mechanic');
+      const t=(await db.query('SELECT * FROM technicians WHERE id=$1 FOR UPDATE',[technician])).rows[0];
+      ensure(t&&t.enabled&&t.center_id===current.center_id&&t.categories.includes(v.category),400,'Select an available mechanic at this workshop who supports the vehicle');
+      const busy=(await db.query(`SELECT id FROM service_bookings WHERE technician_id=$1 AND id<>$2 AND status NOT IN ('completed','cancelled')
+        UNION ALL SELECT id FROM roadside_requests WHERE technician_id=$1 AND status NOT IN ('completed','cancelled')`,[technician,current.id])).rows[0];
+      ensure(!busy,409,'Mechanic already assigned to another job');
+    }
+    if(data.status==='in_progress'&&current.status!=='in_progress')ensure(checkedIn&&technician,400,'Check in and assign a mechanic before starting work');
+    if(data.status==='completed')ensure(quality,400,'Confirm the final quality check before completing');
     const confirmed=(data.confirmed_date ?? format(current.confirmed_date)) || null;
     const charge=data.final_charge??current.final_charge;
     if(data.status==='confirmed') ensure(confirmed,400,'Confirm a service date');
     if(data.status==='completed') ensure(charge!=null,400,'Final charge is required');
-    if(data.status===current.status && data.notes===undefined && data.final_charge===undefined && data.confirmed_date===undefined)return current;
-    const {rows}=await db.query(`UPDATE service_bookings SET status=$2,confirmed_date=$3,final_charge=$4,notes=$5,updated_at=now() WHERE id=$1 RETURNING *`,
-      [req.params.id,data.status,confirmed,charge,data.notes??current.notes]);
+    const {rows}=await db.query(`UPDATE service_bookings SET status=$2,confirmed_date=$3,final_charge=$4,notes=$5,technician_id=$6,
+      checked_in_at=CASE WHEN $7 THEN COALESCE(checked_in_at,now()) ELSE checked_in_at END,
+      intake_mileage=CASE WHEN $7 AND checked_in_at IS NULL THEN $8 ELSE intake_mileage END,
+      started_at=CASE WHEN $2='in_progress' THEN COALESCE(started_at,now()) ELSE started_at END,
+      finished_at=CASE WHEN $2='completed' THEN now() ELSE finished_at END,quality_checked=$9,updated_at=now() WHERE id=$1 RETURNING *`,
+      [req.params.id,data.status,confirmed,charge,data.notes??current.notes,technician,Boolean(data.check_in),data.intake_mileage??null,quality]);
+    if(technician&&technician!==current.technician_id)await notice(current.customer_id,'booking:'+current.id+':mechanic:'+technician,'Mechanic assigned','A workshop mechanic has been assigned to your vehicle.',db);
+    if(data.check_in&&!current.checked_in_at)await notice(current.customer_id,'booking:'+current.id+':intake','Vehicle checked in','Your vehicle has arrived at the workshop.',db);
     if(current.status!==data.status) {
       await notice(current.customer_id,`booking:${current.id}:${data.status}`,'Service booking updated',`Booking is now ${data.status.replace('_',' ')}.`,db);
       if(data.status==='completed') {
         const v=(await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE',[current.vehicle_id])).rows[0];
         await db.query(`INSERT INTO service_records(vehicle_id,booking_id,completed_on,mileage,service_type,center_id,cost,notes)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(booking_id) DO NOTHING`,
-          [v.id,current.id,confirmed||today(),v.mileage,current.service_type,current.center_id,charge,data.notes??current.notes]);
+          [v.id,current.id,today(),v.mileage,current.service_type,current.center_id,charge,data.notes??current.notes]);
         if(!/clean|wash/i.test(current.service_type)) {
           await db.query('UPDATE notifications SET is_read=true WHERE event_key LIKE $1',[`service:${v.id}:%`]);
-          const next=nextService(confirmed||today(),v.mileage,v.service_interval_months,v.service_interval_km);
+          const next=nextService(today(),v.mileage,v.service_interval_months,v.service_interval_km);
           await db.query('UPDATE vehicles SET last_service_date=$2,last_service_mileage=$3,next_service_date=$4,next_service_mileage=$5 WHERE id=$1',
-            [v.id,confirmed||today(),v.mileage,next.nextServiceDate,next.nextServiceMileage]);
+            [v.id,today(),v.mileage,next.nextServiceDate,next.nextServiceMileage]);
         } else {
           await db.query('UPDATE notifications SET is_read=true WHERE event_key LIKE $1',[`cleaning:${v.id}:%`]);
-          await db.query('UPDATE vehicles SET last_cleaned_at=$2 WHERE id=$1',[v.id,confirmed||today()]);
+          await db.query('UPDATE vehicles SET last_cleaned_at=$2 WHERE id=$1',[v.id,today()]);
         }
       }
     }
@@ -386,6 +426,8 @@ app.patch('/api/roadside/:id',requireDealer,async(req,res)=>{
       ensure(t.categories.includes(v.category),400,'Technician does not support this vehicle category');
       const busy=(await db.query("SELECT id FROM roadside_requests WHERE technician_id=$1 AND id<>$2 AND status NOT IN ('completed','cancelled')",[tech,current.id])).rows[0];
       ensure(!busy,409,'Technician already assigned to another job');
+      const workshop=(await db.query("SELECT id FROM service_bookings WHERE technician_id=$1 AND status NOT IN ('completed','cancelled')",[tech])).rows[0];
+      ensure(!workshop,409,'Technician is working on a workshop job');
     }
     const performed=data.service_performed??current.service_performed;
     if(data.status==='completed') {ensure(current.status==='arrived',409,'Mark team arrived first');ensure(performed.trim(),400,'Describe the completed service');}
