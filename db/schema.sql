@@ -200,3 +200,5 @@ CREATE TABLE IF NOT EXISTS part_orders (
  updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_part_orders_owner ON part_orders(customer_id,created_at DESC);
+
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS requested_mileage integer CHECK(requested_mileage>=0);
