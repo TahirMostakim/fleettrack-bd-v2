@@ -110,6 +110,19 @@ export default function App(){
  const customerOptions=opt(data.customers.map(c=>({id:c.id,label:`${c.full_name} · ${c.phone}`})));
  const centerOptions=opt(data.centers.map(c=>({id:c.id,label:c.name})));
  const availableTechs=data.technicians.filter(t=>t.enabled&&(!t.busy||t.id===selectedRoadside?.technician_id));
+ const pageVisuals: Record<Page, {icon: ReactNode; description: string}> = {
+  overview: {icon:<LayoutDashboard size={22}/>, description: 'Your fleet and service operations at a glance.'},
+  vehicles: {icon:<CarFront size={22}/>, description: dealer?'Organize, inspect and manage every vehicle in your inventory.':'View your owned vehicles and their latest records.'},
+  sales: {icon:<ClipboardList size={22}/>, description: 'Record purchases, ownership handovers and invoices.'},
+  customers: {icon:<Users size={22}/>, description: 'Keep customer details and vehicle relationships organized.'},
+  bookings: {icon:<CalendarDays size={22}/>, description: dealer?'Review service appointments and update workshop progress.':'Schedule and follow your vehicle service appointments.'},
+  roadside: {icon:<LifeBuoy size={22}/>, description: dealer?'Coordinate roadside jobs and technician dispatch.':'Request help and follow your roadside assistance status.'},
+  services: {icon:<Wrench size={22}/>, description: 'Review completed work, maintenance and service history.'},
+  centers: {icon:<MapPin size={22}/>, description: dealer?'Manage workshop locations and available services.':'Find registered service centers and workshop details.'},
+  documents: {icon:<FileText size={22}/>, description: 'Track insurance, registrations and document expiry.'},
+  notifications: {icon:<Bell size={22}/>, description: 'Keep up with important account and service updates.'},
+  map: {icon:<MapPin size={22}/>, description: 'Explore verified service center locations and shared assistance pins.'}
+ };
  const title:Record<Page,string>={overview:'Overview',vehicles:dealer?'Vehicle inventory':'My vehicles',sales:'Sales & handovers',customers:'Customers',bookings:'Service bookings',roadside:'Roadside assistance',services:'Service history',centers:'Service centers',documents:'Documents & expiry',notifications:'Notifications',map:'Service locations'};
  const pages:{key:Page;label:string;icon:ReactNode;flag?:number}[] = dealer?[
    {key:'overview',label:'Overview',icon:<LayoutDashboard size={18}/>},
@@ -156,7 +169,7 @@ export default function App(){
  }
  if(checking)return <div className="boot">Loading FleetTrack BD…</div>;
  if(!user)return <SignIn initialRole={loginRole} onLogin={setUser}/>;
- return <div className="app">
+ return <div className="app ft-themed-app" data-page={page}>
    {nav&&<button className="mobile-scrim" aria-label="Close navigation" onClick={()=>setNav(false)}/>}
    <aside className={'sidebar '+(nav?'shown':'')}>
      <div className="brand ft-sidebar-brand"><BrandLogo placement="sidebar"/></div>
@@ -165,11 +178,17 @@ export default function App(){
      <div className="sidebar-bottom"><div className="system-note"><ShieldCheck size={16}/><span>Role-based access<br/><small>{dealer?'Dealer workspace':'Owner workspace'}</small></span></div><button className="sidebar-switch" onClick={()=>void signOut(dealer?'customer':'dealer')}><ArrowLeftRight size={17}/> Switch to {dealer?'customer':'dealer'} login</button><button onClick={()=>void signOut()}><LogOut size={17}/> Sign out</button></div>
    </aside>
    <div className="body">
-     <div className="topbar"><div className="topbar-start"><button className="mobile-menu" onClick={()=>setNav(true)} aria-label="Open menu"><Menu size={22}/></button><div className="ft-topbar-brand"><BrandLogo placement="topbar"/></div><div><p className="breadcrumb">FleetTrack BD / {dealer?'Dealer':'Owner'} workspace</p><h1>{title[page]}</h1></div></div><div className="topbar-actions"><div className={'live-pill '+connection} title={connection==='connected'?'Real-time notifications connected':`Real-time channel ${connection}`}><span className="live-indicator"/>{connection==='connected'?'Live sync':connection==='connecting'?'Connecting':'Offline'}</div><button className="sync-button" onClick={()=>void refresh()} disabled={loading} aria-label="Refresh records" title={lastSynced?`Last synced ${lastSynced.toLocaleTimeString()}`:'Refresh records'}><RefreshCcw size={16}/></button><button className="workspace-switch" onClick={()=>void signOut(dealer?'customer':'dealer')} title="Sign out and choose the other workspace"><ArrowLeftRight size={15}/><span>{dealer?'Customer':'Dealer'} view</span></button><span className="user-chip">{user.full_name.charAt(0).toUpperCase()}</span><span className="greeting">{user.full_name}</span><button className="alert-trigger" onClick={()=>navigate('notifications')} title="Notifications"><Bell size={19}/>{unread>0&&<b>{unread}</b>}</button></div></div>
+     <div className="topbar"><div className="topbar-start"><button className="mobile-menu" onClick={()=>setNav(true)} aria-label="Open menu"><Menu size={22}/></button><div className="ft-topbar-brand"><BrandLogo placement="topbar"/></div><div className="ft-page-title"><span className="ft-topbar-page-icon" aria-hidden="true">{pageVisuals[page].icon}</span><div><p className="breadcrumb">FleetTrack BD / {dealer?'Dealer':'Owner'} workspace</p><h1>{title[page]}</h1></div></div></div><div className="topbar-actions"><div className={'live-pill '+connection} title={connection==='connected'?'Real-time notifications connected':`Real-time channel ${connection}`}><span className="live-indicator"/>{connection==='connected'?'Live sync':connection==='connecting'?'Connecting':'Offline'}</div><button className="sync-button" onClick={()=>void refresh()} disabled={loading} aria-label="Refresh records" title={lastSynced?`Last synced ${lastSynced.toLocaleTimeString()}`:'Refresh records'}><RefreshCcw size={16}/></button><button className="workspace-switch" onClick={()=>void signOut(dealer?'customer':'dealer')} title="Sign out and choose the other workspace"><ArrowLeftRight size={15}/><span>{dealer?'Customer':'Dealer'} view</span></button><span className="user-chip">{user.full_name.charAt(0).toUpperCase()}</span><span className="greeting">{user.full_name}</span><button className="alert-trigger" onClick={()=>navigate('notifications')} title="Notifications"><Bell size={19}/>{unread>0&&<b>{unread}</b>}</button></div></div>
      <main className="content content-enter" key={page}>
        {error&&!dialog&&<div className="error-notice"><AlertTriangle size={17}/>{error}<button onClick={()=>setError('')}><X size={16}/></button></div>}
        {flash&&<div className="success-notice"><CheckCircle2 size={18}/>{flash}</div>}
        {loading&&<div className="sync-caption">Synchronizing records…</div>}
+       {page!=='overview'&&<section className="ft-page-banner" aria-labelledby="ft-page-banner-title">
+         <div className="ft-page-banner__icon" aria-hidden="true">{pageVisuals[page].icon}</div>
+         <div className="ft-page-banner__copy"><span className="ft-page-banner__kicker">{dealer?'DEALERSHIP WORKSPACE':'CUSTOMER WORKSPACE'} · FLEETTRACK BD</span>
+           <h2 id="ft-page-banner-title">{title[page]}</h2><p>{pageVisuals[page].description}</p></div>
+         <span className="ft-page-banner__decoration" aria-hidden="true"><Sparkles size={34}/></span>
+       </section>}
        {page==='overview'&&<>
          <div className="page-intro dashboard-hero"><div className="hero-copy"><p className="eyebrow"><span className="glow-dot"/> {dealer?'DEALER COMMAND CENTER':'YOUR VEHICLE UNIVERSE'}</p><h2>{dealer?'Every mile, under control.':'Your journey. Beautifully managed.'}</h2><p>{dealer?'From showroom to service bay, your operations flow seamlessly.':'Everything your vehicle needs, all in one beautifully connected space.'}</p><div className="hero-chips"><span><ShieldCheck size={14}/> Verified records</span><span><Activity size={14}/> Service workflow</span></div></div><div className="hero-art" aria-hidden="true"><div className="hero-art-ring"/><div className="hero-art-core"><CarFront size={68} strokeWidth={1.2}/></div><span className="hero-art-chip top"><Wrench size={17}/></span><span className="hero-art-chip bottom"><MapPin size={17}/></span></div><div className="quick-actions">{dealer?<Button onClick={()=>open('vehicle')}><Plus size={16}/> Add vehicle</Button>:<Button variant="danger" onClick={()=>open('roadside')}><LifeBuoy size={16}/> Emergency help</Button>}</div></div>
          <div className="metrics">
