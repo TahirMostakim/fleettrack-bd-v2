@@ -217,11 +217,20 @@ export default function App(){
            <Pane title="Tracking policy" sub="Owner authorization and reliable location records"><div className="policy"><ShieldCheck size={24}/><div><strong>GPS integration is not simulated as live.</strong><p>Vehicle location requires a connected device and explicit owner consent. Emergency GPS sharing is permission-based.</p></div></div></Pane>
          </div>
        </>}
-       {page==='vehicles'&&<Pane title={dealer?'Vehicle inventory':'Vehicles registered to you'} sub="Records stored in PostgreSQL" right={dealer&&<Button onClick={()=>open('vehicle')}><Plus size={15}/> Add vehicle</Button>}>
-         {data.vehicles.length?<Table head={['Vehicle','Registration','Odometer','Service due','Status','Action']}>
-           {data.vehicles.map(v=><tr key={v.id}><td><strong>{v.make} {v.model}</strong><small>{v.category} · {v.year||'Year unspecified'}<br/>VIN {v.chassis_number}</small></td><td>{v.registration_number||'Not registered'}</td><td>{v.mileage.toLocaleString()} km</td><td><Badge status={dueFlag(v)}/><small>{v.next_service_date?`Date ${short(v.next_service_date)}`:v.next_service_mileage?`${v.next_service_mileage} km`:'Set schedule'}</small></td><td><Badge status={v.status}/>{v.reported_missing&&<small className="missing-flag">Reported missing</small>}</td><td><div className="action-cluster">{dealer?<Button variant="muted" onClick={()=>open('mileage',v.id)}>Odometer</Button>:<Button variant="muted" onClick={()=>open('consent',v.id)}>GPS consent</Button>}<Button variant="muted" onClick={()=>toggleMissing(v)}>{v.reported_missing?'Clear report':'Report missing'}</Button></div></td></tr>)}
-         </Table>:<Empty/>}
-       </Pane>}
+       {page==='vehicles'&&<>
+         <VehicleTypePicker vehicles={data.vehicles} dealer={dealer} active={vehicleFilter}
+           onChoose={category=>dealer?registerVehicle(category):setVehicleFilter(category)}/>
+         <div className="ft-vehicle-filter" aria-label="Filter vehicle records">
+           <span className="ft-vehicle-filter__label">Filter saved records</span>
+           <button type="button" aria-pressed={vehicleFilter==='all'} onClick={()=>setVehicleFilter('all')}>All ({data.vehicles.length})</button>
+           {vehicleCategories.map(type=><button type="button" key={type.id} aria-pressed={vehicleFilter===type.id}
+             onClick={()=>setVehicleFilter(type.id)}>{type.id} ({data.vehicles.filter(v=>v.category===type.id).length})</button>)}
+         </div>
+         <Pane title={dealer?'Vehicle inventory':'Vehicles registered to you'} sub="Records stored in PostgreSQL" right={dealer&&<Button onClick={()=>open('vehicle')}><Plus size={15}/> Add vehicle</Button>}>
+         {visibleVehicles.length?<Table head={['Vehicle','Registration','Odometer','Service due','Status','Action']}>
+           {visibleVehicles.map(v=><tr key={v.id}><td><strong>{v.make} {v.model}</strong><small>{v.category} · {v.year||'Year unspecified'}<br/>VIN {v.chassis_number}</small></td><td>{v.registration_number||'Not registered'}</td><td>{v.mileage.toLocaleString()} km</td><td><Badge status={dueFlag(v)}/><small>{v.next_service_date?`Date ${short(v.next_service_date)}`:v.next_service_mileage?`${v.next_service_mileage} km`:'Set schedule'}</small></td><td><Badge status={v.status}/>{v.reported_missing&&<small className="missing-flag">Reported missing</small>}</td><td><div className="action-cluster">{dealer?<Button variant="muted" onClick={()=>open('mileage',v.id)}>Odometer</Button>:<Button variant="muted" onClick={()=>open('consent',v.id)}>GPS consent</Button>}<Button variant="muted" onClick={()=>toggleMissing(v)}>{v.reported_missing?'Clear report':'Report missing'}</Button></div></td></tr>)}
+         </Table>:<Empty label={vehicleFilter==='all'?'No vehicles registered yet':`No ${vehicleFilter.toLowerCase()} records yet`} detail={dealer?'Choose a vehicle type above to register your first vehicle.':'Only vehicles belonging to your account are shown.'}/>}
+       </Pane></>}
        {page==='sales'&&dealer&&<Pane title="Sales & ownership history" sub="Every sale links a stock vehicle with a registered customer" right={<Button onClick={()=>open('sale')}><Plus size={15}/> Record sale</Button>}>
          {data.sales.length?<Table head={['Vehicle','Owner','Invoice','Sale date','Amount']}>
            {data.sales.map(s=><tr key={s.id}><td><strong>{s.make} {s.model}</strong></td><td>{s.customer_name}</td><td>{s.invoice_number}</td><td>{short(s.sold_at)}</td><td><strong>{money(s.sale_price)}</strong></td></tr>)}
