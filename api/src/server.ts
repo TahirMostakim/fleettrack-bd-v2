@@ -1,0 +1,402 @@
+import 'dotenv/config';
+import express, { type Request, type Response, type NextFunction } from 'express';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { createServer } from 'node:http';
+import { Server } from 'socket.io';
+import { z, ZodError } from 'zod';
+import type { PoolClient } from 'pg';
+import { pool, query } from './db.js';
+import { bookingTransitions, nextService, roadsideTransitions, serviceFlag, validTransition } from './rules.js';
+
+const app = express();
+const http = createServer(app);
+const origin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const port = Number(process.env.PORT || 4000);
+const secret = process.env.JWT_SECRET || '';
+if (secret.length < 32) throw new Error('JWT_SECRET must contain at least 32 characters.');
+app.use(helmet());
+app.use(cors({ origin, credentials: true }));
+app.use(express.json({ limit: '64kb' }));
+app.use(cookieParser());
+const io = new Server(http, { cors: { origin, credentials: true } });
+
+type Identity = { id: string; role: 'dealer' | 'customer'; full_name: string };
+type AuthRequest = Request & { identity?: Identity };
+const today = () => new Date().toISOString().slice(0,10);
+const inputText = (min = 1) => z.string().trim().min(min);
+const idText = z.string().uuid();
+const category = z.enum(['Car','Motorcycle','CNG','Truck','Bus']);
+const price = z.coerce.number().finite().min(0);
+const integer = z.coerce.number().int().min(0);
+const nullableInt = z.union([z.coerce.number().int().positive(),z.null()]).optional();
+const dateInput = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const optionalDate = z.union([dateInput,z.null()]).optional();
+
+function problem(code: number, message: string): never { const err = new Error(message) as Error & { status: number }; err.status = code; throw err; }
+const ensure = (ok: unknown, code: number, message: string): void => { if (!ok) problem(code,message); };
+const getId = (req: AuthRequest) => { ensure(req.identity,401,'Please sign in'); return req.identity!; };
+const isDealer = (req: AuthRequest) => getId(req).role === 'dealer';
+const requireDealer = (req: Request, _res: Response, next: NextFunction) => { try { ensure(isDealer(req as AuthRequest),403,'Dealer access required'); next(); } catch(e) { next(e); } };
+const format = (s: unknown) => s instanceof Date ? s.toISOString().slice(0,10) : typeof s === 'string' ? s.slice(0,10) : '';
+const identityFromToken = (token?: string) => {
+  if (!token) return null;
+  try { const d = jwt.verify(token,secret) as Identity; return d && ['dealer','customer'].includes(d.role) ? d : null; } catch { return null; }
+};
+app.use('/api', (req: Request, _res, next) => {
+  (req as AuthRequest).identity = identityFromToken(req.cookies?.ft_session) || undefined;
+  next();
+});
+const authenticated = (req: Request, _res: Response, next: NextFunction) => { try { getId(req as AuthRequest); next(); } catch(e) { next(e); } };
+
+async function notice(to: string, key: string, title: string, body: string, db: PoolClient | typeof pool = pool) {
+  await db.query('INSERT INTO notifications(recipient_id,event_key,title,body) VALUES($1,$2,$3,$4) ON CONFLICT(recipient_id,event_key) DO NOTHING', [to,key,title,body]);
+}
+async function notifyDealers(key: string, title: string, body: string, db: PoolClient | typeof pool = pool) {
+  const { rows } = await db.query("SELECT id FROM users WHERE role='dealer'");
+  for (const dealer of rows) await notice(dealer.id,key,title,body,db);
+}
+function broadcast(users: string[] = []) {
+  for(const uid of users) io.to('user:'+uid).emit('records:changed');
+  io.to('dealers').emit('records:changed');
+}
+async function transaction<T>(operation: (db: PoolClient)=>Promise<T>): Promise<T> {
+  const db = await pool.connect();
+  try { await db.query('BEGIN'); const result=await operation(db); await db.query('COMMIT'); return result; }
+  catch(e){ await db.query('ROLLBACK'); throw e; } finally { db.release(); }
+}
+async function vehicleAccess(id: string,user: Identity,db: PoolClient | typeof pool = pool) {
+  const {rows}=await db.query('SELECT * FROM vehicles WHERE id=$1',[id]);
+  const v=rows[0]; ensure(v,404,'Vehicle not found');
+  ensure(user.role==='dealer' || v.customer_id===user.id,403,'Not your vehicle'); return v;
+}
+
+const limiter = new Map<string,{attempts:number;until:number}>();
+app.post('/api/auth/login', async(req,res)=>{
+  const address = req.ip || 'unknown'; const state = limiter.get(address);
+  if(state && state.until>Date.now() && state.attempts>=10) problem(429,'Too many login attempts. Try later.');
+  const data=z.object({email:z.string().email(),password:z.string().min(1)}).parse(req.body);
+  const {rows}=await query('SELECT id,full_name,role,email,password_hash FROM users WHERE email=lower($1)',[data.email]);
+  const account=rows[0];
+  if (!account || !await bcrypt.compare(data.password,account.password_hash)) {
+    const active=state&&state.until>Date.now()?state:{attempts:0,until:Date.now()+15*60*1000};
+    active.attempts++; limiter.set(address,active);
+    problem(401,'Invalid email or password');
+  }
+  limiter.delete(address);
+  const user:Identity={id:account.id,role:account.role,full_name:account.full_name};
+  const token=jwt.sign(user,secret,{expiresIn:'8h'});
+  res.cookie('ft_session',token,{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',path:'/',maxAge:8*60*60*1000});
+  res.json({user});
+});
+app.post('/api/auth/logout',(_req,res)=>{res.clearCookie('ft_session',{path:'/'});res.json({ok:true});});
+app.get('/api/health',async(_req,res)=>{await query('SELECT 1');res.json({status:'ok',database:'connected'});});
+app.get('/api/me',authenticated,(req,res)=>res.json({user:getId(req as AuthRequest)}));
+
+async function syncReminders(user:Identity) {
+  const {rows:vs}=await query("SELECT v.*,u.id AS owner_id FROM vehicles v LEFT JOIN users u ON u.id=v.customer_id WHERE $1='dealer' OR v.customer_id=$2",[user.role,user.id]);
+  const {rows:ds}=await query(`SELECT d.*,v.customer_id,v.make,v.model FROM documents d JOIN vehicles v ON v.id=d.vehicle_id WHERE $1='dealer' OR v.customer_id=$2`,[user.role,user.id]);
+  const dealers = user.role==='dealer' ? (await query("SELECT id FROM users WHERE role='dealer'")).rows.map(r=>r.id) : [];
+  for (const v of vs) {
+    if (v.cleaning_interval_days && v.last_cleaned_at) {
+      const last=format(v.last_cleaned_at);
+      const age=Math.floor((Date.parse(today()+'T00:00:00Z')-Date.parse(last+'T00:00:00Z'))/86400000);
+      if (age>=v.cleaning_interval_days) {
+        const key=`cleaning:${v.id}:${last}:${v.cleaning_interval_days}`;
+        const recipients=user.role==='dealer'?dealers:[];
+        if(v.owner_id)recipients.push(v.owner_id);
+        for(const id of new Set(recipients))await notice(id,key,'Cleaning reminder',`${v.make} ${v.model} is due for cleaning.`);
+      }
+    }
+    if (!v.next_service_date && v.next_service_mileage==null) continue;
+    const flag=serviceFlag({next_service_date:format(v.next_service_date)||null,next_service_mileage:v.next_service_mileage,mileage:v.mileage},today());
+    if(flag==='ok') continue;
+    const key=`service:${v.id}:${format(v.next_service_date)}:${v.next_service_mileage}:${flag}`;
+    const recipients=user.role==='dealer'?dealers:[];
+    if(v.owner_id)recipients.push(v.owner_id);
+    for(const id of new Set(recipients)) await notice(id,key,flag==='overdue'?'Service overdue':'Service approaching',`${v.make} ${v.model} needs scheduled maintenance.`);
+  }
+  for(const d of ds) {
+    if (!d.expires_on)continue;
+    const remain=Math.ceil((Date.parse(format(d.expires_on)+'T00:00:00Z')-Date.parse(today()+'T00:00:00Z'))/86400000);
+    if(remain>30)continue;
+    const key=`document:${d.id}:${format(d.expires_on)}:${remain<0?'expired':'soon'}`;
+    const recipients=user.role==='dealer'?dealers:[]; if(d.customer_id)recipients.push(d.customer_id);
+    for(const id of new Set(recipients))await notice(id,key,remain<0?'Document expired':'Document expiry approaching',`${d.document_type}: ${d.make} ${d.model}`);
+  }
+}
+
+app.use('/api', (req,res,next)=>{if(req.path.startsWith('/auth/')||req.path==='/health'||req.path==='/me')return next();authenticated(req,res,next);});
+
+app.get('/api/overview',async(req,res)=>{
+  const user=getId(req as AuthRequest);
+  await syncReminders(user);
+  const scope=user.role==='dealer'?[]:[user.id];
+  const condition=user.role==='dealer'?'':' WHERE customer_id=$1';
+  const vehicles=(await query(`SELECT * FROM vehicles${condition} ORDER BY created_at DESC`,scope)).rows;
+  const bookings=(await query(`SELECT b.*,v.make,v.model,c.name AS center_name FROM service_bookings b JOIN vehicles v ON b.vehicle_id=v.id JOIN service_centers c ON c.id=b.center_id ${user.role==='dealer'?'':'WHERE b.customer_id=$1'} ORDER BY b.created_at DESC`,scope)).rows;
+  const requests=(await query(`SELECT r.*,v.make,v.model,t.name AS technician_name,t.phone AS technician_phone FROM roadside_requests r JOIN vehicles v ON v.id=r.vehicle_id LEFT JOIN technicians t ON t.id=r.technician_id ${user.role==='dealer'?'':'WHERE r.customer_id=$1'} ORDER BY r.created_at DESC`,scope)).rows;
+  const services=(await query(`SELECT s.*,v.make,v.model FROM service_records s JOIN vehicles v ON v.id=s.vehicle_id ${user.role==='dealer'?'':'WHERE v.customer_id=$1'} ORDER BY s.completed_on DESC LIMIT 100`,scope)).rows;
+  const documents=(await query(`SELECT d.*,v.make,v.model FROM documents d JOIN vehicles v ON v.id=d.vehicle_id ${user.role==='dealer'?'':'WHERE v.customer_id=$1'} ORDER BY d.expires_on NULLS LAST`,scope)).rows;
+  const centers=(await query('SELECT * FROM service_centers ORDER BY name')).rows;
+  const packages=(await query('SELECT p.*,c.name AS center_name FROM service_packages p JOIN service_centers c ON c.id=p.center_id ORDER BY c.name,p.name')).rows;
+  const technicians=user.role==='dealer' ? (await query(`SELECT t.*,c.name AS center_name,
+    EXISTS(SELECT 1 FROM roadside_requests r WHERE r.technician_id=t.id AND r.status NOT IN ('completed','cancelled')) AS busy
+    FROM technicians t JOIN service_centers c ON c.id=t.center_id ORDER BY t.name`)).rows : [];
+  const sales=user.role==='dealer' ? (await query('SELECT s.*,v.make,v.model,u.full_name AS customer_name FROM sales s JOIN vehicles v ON v.id=s.vehicle_id JOIN users u ON u.id=s.customer_id ORDER BY s.sold_at DESC')).rows : [];
+  const customers=user.role==='dealer' ? (await query("SELECT id,full_name,email,phone FROM users WHERE role='customer' ORDER BY full_name")).rows : [];
+  const notifications=(await query('SELECT * FROM notifications WHERE recipient_id=$1 ORDER BY created_at DESC LIMIT 80',[user.id])).rows;
+  res.json({vehicles,bookings,requests,services,documents,centers,packages,technicians,sales,customers,notifications});
+});
+
+app.post('/api/customers',requireDealer,async(req,res)=>{
+  const data=z.object({full_name:inputText(),email:z.string().email(),phone:inputText(5),password:z.string().min(10)}).parse(req.body);
+  const hash=await bcrypt.hash(data.password,12);
+  const {rows}=await query("INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,lower($2),$3,$4,'customer') RETURNING id,full_name,email,phone",[data.full_name,data.email,data.phone,hash]);
+  broadcast();res.status(201).json(rows[0]);
+});
+app.post('/api/vehicles',requireDealer,async(req,res)=>{
+  const data=z.object({make:inputText(),model:inputText(),category,year:z.coerce.number().int().min(1950).max(2100).optional(),
+    registration_number:z.string().trim().optional(),chassis_number:inputText(4),engine_number:inputText(),mileage:integer,
+    service_interval_km:nullableInt,service_interval_months:nullableInt,cleaning_interval_days:nullableInt,
+    last_service_date:optionalDate,last_service_mileage:integer.optional(),gps_device_id:z.string().trim().optional()}).parse(req.body);
+  ensure(data.last_service_mileage===undefined || data.last_service_mileage<=data.mileage,400,'Last-service odometer cannot exceed current odometer');
+  const initial=data.last_service_date ? nextService(data.last_service_date,data.last_service_mileage??data.mileage,
+    data.service_interval_months??null,data.service_interval_km??null) : {nextServiceDate:null,nextServiceMileage:null};
+  const {rows}=await query(`INSERT INTO vehicles(make,model,category,year,registration_number,chassis_number,engine_number,mileage,
+    service_interval_km,service_interval_months,cleaning_interval_days,last_service_date,last_service_mileage,next_service_date,next_service_mileage,gps_device_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,[
+    data.make,data.model,data.category,data.year||null,data.registration_number||null,data.chassis_number,data.engine_number,data.mileage,
+    data.service_interval_km??null,data.service_interval_months??null,data.cleaning_interval_days??null,
+    data.last_service_date??null,data.last_service_mileage??null,initial.nextServiceDate,initial.nextServiceMileage,data.gps_device_id||null]);
+  broadcast();res.status(201).json(rows[0]);
+});
+app.post('/api/vehicles/:id/sale',requireDealer,async(req,res)=>{
+  const data=z.object({customer_id:idText,invoice_number:inputText(),sale_price:price,sold_at:dateInput,delivered_at:optionalDate}).parse(req.body);
+  const result=await transaction(async db=>{
+    const {rows}=await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE',[req.params.id]);
+    ensure(rows[0],404,'Vehicle not found');ensure(rows[0].status==='in_stock',409,'Vehicle already sold');
+    const customer=(await db.query("SELECT id FROM users WHERE id=$1 AND role='customer'",[data.customer_id])).rows[0];
+    ensure(customer,400,'Select an existing customer');
+    await db.query("UPDATE vehicles SET status='sold',customer_id=$2,gps_consent=false WHERE id=$1",[req.params.id,data.customer_id]);
+    const {rows: sales}=await db.query(`INSERT INTO sales(vehicle_id,customer_id,invoice_number,sale_price,sold_at,delivered_at,recorded_by)
+      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[req.params.id,data.customer_id,data.invoice_number,data.sale_price,data.sold_at,data.delivered_at??null,getId(req as AuthRequest).id]);
+    await notice(data.customer_id,`sale:${req.params.id}`,'Vehicle linked to your account',`${rows[0].make} ${rows[0].model} was registered under your ownership.`,db);
+    return sales[0];
+  });broadcast([data.customer_id]);res.status(201).json(result);
+});
+app.patch('/api/vehicles/:id/mileage',requireDealer,async(req,res)=>{
+  const {mileage}=z.object({mileage:integer}).parse(req.body);
+  const {rows}=await query('UPDATE vehicles SET mileage=$2 WHERE id=$1 AND $2>=mileage RETURNING *',[req.params.id,mileage]);
+  ensure(rows[0],400,'Mileage cannot decrease or vehicle not found');broadcast();res.json(rows[0]);
+});
+app.patch('/api/vehicles/:id/missing',async(req,res)=>{
+  const user=getId(req as AuthRequest);const data=z.object({reported_missing:z.boolean()}).parse(req.body);
+  const v=await vehicleAccess(req.params.id,user);
+  const {rows}=await query('UPDATE vehicles SET reported_missing=$2 WHERE id=$1 RETURNING id,reported_missing',[v.id,data.reported_missing]);
+  if(data.reported_missing)await notifyDealers(`missing:${v.id}:${today()}`,'Vehicle reported missing',`${v.make} ${v.model} has been reported missing. Review ownership and any authorized tracking provider.`);
+  if(!data.reported_missing&&v.customer_id)await notice(v.customer_id,`missing:${v.id}:cleared:${today()}`,'Missing-vehicle report cleared',`${v.make} ${v.model}: the report is no longer active.`);
+  broadcast(v.customer_id?[v.customer_id]:[]);res.json(rows[0]);
+});
+app.patch('/api/vehicles/:id/consent',async(req,res)=>{
+  const user=getId(req as AuthRequest);const data=z.object({consent:z.boolean()}).parse(req.body);
+  const v=await vehicleAccess(req.params.id,user);ensure(v.customer_id===user.id,403,'Only owner can manage consent');
+  const {rows}=await query('UPDATE vehicles SET gps_consent=$2 WHERE id=$1 RETURNING id,gps_consent',[v.id,data.consent]);
+  broadcast([user.id]);res.json(rows[0]);
+});
+app.post('/api/centers',requireDealer,async(req,res)=>{
+  const data=z.object({name:inputText(),address:inputText(),phone:inputText(),opening_hours:z.string().default(''),
+    latitude:z.coerce.number().min(-90).max(90).optional(),longitude:z.coerce.number().min(-180).max(180).optional()}).parse(req.body);
+  const {rows}=await query('INSERT INTO service_centers(name,address,phone,opening_hours,latitude,longitude) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',[
+    data.name,data.address,data.phone,data.opening_hours,data.latitude??null,data.longitude??null]);broadcast();res.status(201).json(rows[0]);
+});
+app.post('/api/packages',requireDealer,async(req,res)=>{
+  const data=z.object({center_id:idText,name:inputText(),category,labour_cost:price,parts_estimate:price}).parse(req.body);
+  const {rows}=await query('INSERT INTO service_packages(center_id,name,category,labour_cost,parts_estimate) VALUES($1,$2,$3,$4,$5) RETURNING *',
+    [data.center_id,data.name,data.category,data.labour_cost,data.parts_estimate]);
+  broadcast();res.status(201).json(rows[0]);
+});
+app.post('/api/technicians',requireDealer,async(req,res)=>{
+  const data=z.object({name:inputText(),phone:inputText(),center_id:idText,categories:z.array(category).min(1)}).parse(req.body);
+  const {rows}=await query('INSERT INTO technicians(name,phone,center_id,categories) VALUES($1,$2,$3,$4) RETURNING *',[data.name,data.phone,data.center_id,data.categories]);
+  broadcast();res.status(201).json(rows[0]);
+});
+app.post('/api/bookings',async(req,res)=>{
+  const user=getId(req as AuthRequest);ensure(user.role==='customer',403,'Customer booking only');
+  const data=z.object({vehicle_id:idText,center_id:idText,service_type:inputText(),requested_date:dateInput,notes:z.string().default('')}).parse(req.body);
+  ensure(data.requested_date>=today(),400,'Booking date must not be in the past');
+  await vehicleAccess(data.vehicle_id,user);
+  const exists=(await query("SELECT 1 FROM service_bookings WHERE vehicle_id=$1 AND requested_date=$2 AND status NOT IN ('completed','cancelled')",[data.vehicle_id,data.requested_date])).rowCount;
+  ensure(!exists,409,'Active booking already exists for this vehicle and date');
+  const {rows}=await query(`INSERT INTO service_bookings(vehicle_id,customer_id,center_id,service_type,requested_date,notes)
+    VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,[data.vehicle_id,user.id,data.center_id,data.service_type,data.requested_date,data.notes]);
+  await notifyDealers(`booking:${rows[0].id}:new`,'New service booking',`Booking ${rows[0].id.slice(0,8)} requires confirmation.`);
+  broadcast();res.status(201).json(rows[0]);
+});
+app.patch('/api/bookings/:id',requireDealer,async(req,res)=>{
+  const data=z.object({status:z.enum(['pending','confirmed','in_progress','completed','cancelled']),confirmed_date:optionalDate,
+    final_charge:z.union([price,z.null()]).optional(),notes:z.string().optional()}).parse(req.body);
+  const outcome=await transaction(async db=>{
+    const current=(await db.query('SELECT * FROM service_bookings WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];ensure(current,404,'Booking not found');
+    ensure(validTransition(bookingTransitions,current.status,data.status),409,'Invalid booking status transition');
+    const confirmed=(data.confirmed_date ?? format(current.confirmed_date)) || null;
+    const charge=data.final_charge??current.final_charge;
+    if(data.status==='confirmed') ensure(confirmed,400,'Confirm a service date');
+    if(data.status==='completed') ensure(charge!=null,400,'Final charge is required');
+    if(data.status===current.status && data.notes===undefined && data.final_charge===undefined && data.confirmed_date===undefined)return current;
+    const {rows}=await db.query(`UPDATE service_bookings SET status=$2,confirmed_date=$3,final_charge=$4,notes=$5,updated_at=now() WHERE id=$1 RETURNING *`,
+      [req.params.id,data.status,confirmed,charge,data.notes??current.notes]);
+    if(current.status!==data.status) {
+      await notice(current.customer_id,`booking:${current.id}:${data.status}`,'Service booking updated',`Booking is now ${data.status.replace('_',' ')}.`,db);
+      if(data.status==='completed') {
+        const v=(await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE',[current.vehicle_id])).rows[0];
+        await db.query(`INSERT INTO service_records(vehicle_id,booking_id,completed_on,mileage,service_type,center_id,cost,notes)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(booking_id) DO NOTHING`,
+          [v.id,current.id,confirmed||today(),v.mileage,current.service_type,current.center_id,charge,data.notes??current.notes]);
+        if(!/clean|wash/i.test(current.service_type)) {
+          await db.query('UPDATE notifications SET is_read=true WHERE event_key LIKE $1',[`service:${v.id}:%`]);
+          const next=nextService(confirmed||today(),v.mileage,v.service_interval_months,v.service_interval_km);
+          await db.query('UPDATE vehicles SET last_service_date=$2,last_service_mileage=$3,next_service_date=$4,next_service_mileage=$5 WHERE id=$1',
+            [v.id,confirmed||today(),v.mileage,next.nextServiceDate,next.nextServiceMileage]);
+        } else {
+          await db.query('UPDATE notifications SET is_read=true WHERE event_key LIKE $1',[`cleaning:${v.id}:%`]);
+          await db.query('UPDATE vehicles SET last_cleaned_at=$2 WHERE id=$1',[v.id,confirmed||today()]);
+        }
+      }
+    }
+    return rows[0];
+  });broadcast([outcome.customer_id]);res.json(outcome);
+});
+app.post('/api/roadside',async(req,res)=>{
+  const user=getId(req as AuthRequest);ensure(user.role==='customer',403,'Customer request only');
+  const data=z.object({vehicle_id:idText,problem:inputText(),details:z.string().default(''),address:z.string().default(''),
+    latitude:z.coerce.number().min(-90).max(90).optional(),longitude:z.coerce.number().min(-180).max(180).optional()}).parse(req.body);
+  ensure(data.address.trim() || (data.latitude!=null&&data.longitude!=null),400,'Share a location or enter an address');
+  await vehicleAccess(data.vehicle_id,user);
+  const existing=(await query("SELECT id FROM roadside_requests WHERE vehicle_id=$1 AND customer_id=$2 AND status NOT IN ('completed','cancelled')",[data.vehicle_id,user.id])).rows[0];
+  ensure(!existing,409,'Vehicle already has an active emergency request');
+  const {rows}=await query(`INSERT INTO roadside_requests(vehicle_id,customer_id,problem,details,address,latitude,longitude)
+    VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[data.vehicle_id,user.id,data.problem,data.details,data.address,data.latitude??null,data.longitude??null]);
+  await query('INSERT INTO roadside_status_history(request_id,from_status,to_status,changed_by) VALUES($1,$2,$3,$4)',[rows[0].id,null,'pending',user.id]);
+  await notifyDealers(`roadside:${rows[0].id}:new`,'New emergency roadside request',`${data.problem} — urgent customer assistance requested.`);
+  broadcast();res.status(201).json(rows[0]);
+});
+app.patch('/api/roadside/:id',requireDealer,async(req,res)=>{
+  const data=z.object({status:z.enum(['pending','accepted','assigned','on_the_way','arrived','completed','cancelled']),
+    technician_id:z.union([idText,z.null()]).optional(),eta_minutes:z.union([z.coerce.number().int().positive(),z.null()]).optional(),
+    estimated_charge:z.union([price,z.null()]).optional(),service_performed:z.string().optional(),resolution_notes:z.string().optional(),
+    labour_cost:price.optional(),parts_cost:price.optional(),travel_cost:price.optional()}).parse(req.body);
+  const outcome=await transaction(async db=>{
+    const current=(await db.query('SELECT * FROM roadside_requests WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];ensure(current,404,'Request not found');
+    ensure(validTransition(roadsideTransitions,current.status,data.status),409,'Invalid roadside status transition');
+    const tech=data.technician_id===undefined?current.technician_id:data.technician_id;
+    if(data.status==='assigned')ensure(tech,400,'Assign a technician');
+    if(['pending','accepted'].includes(data.status))ensure(!tech,400,'Assign a technician only when changing status to Assigned');
+    if(tech && !['completed','cancelled'].includes(data.status)){
+      const t=(await db.query('SELECT * FROM technicians WHERE id=$1 FOR UPDATE',[tech])).rows[0];ensure(t&&t.enabled,400,'Technician unavailable');
+      const v=(await db.query('SELECT category FROM vehicles WHERE id=$1',[current.vehicle_id])).rows[0];
+      ensure(t.categories.includes(v.category),400,'Technician does not support this vehicle category');
+      const busy=(await db.query("SELECT id FROM roadside_requests WHERE technician_id=$1 AND id<>$2 AND status NOT IN ('completed','cancelled')",[tech,current.id])).rows[0];
+      ensure(!busy,409,'Technician already assigned to another job');
+    }
+    const performed=data.service_performed??current.service_performed;
+    if(data.status==='completed') {ensure(current.status==='arrived',409,'Mark team arrived first');ensure(performed.trim(),400,'Describe the completed service');}
+    const changed=current.status!==data.status || tech!==current.technician_id;
+    const {rows}=await db.query(`UPDATE roadside_requests SET status=$2,technician_id=$3,eta_minutes=$4,estimated_charge=$5,
+      service_performed=$6,resolution_notes=$7,labour_cost=$8,parts_cost=$9,travel_cost=$10,
+      updated_at=now(),completed_at=CASE WHEN $2='completed' THEN now() ELSE completed_at END
+      WHERE id=$1 RETURNING *`,[current.id,data.status,tech,data.eta_minutes===undefined?current.eta_minutes:data.eta_minutes,
+      data.estimated_charge===undefined?current.estimated_charge:data.estimated_charge,performed,
+      data.resolution_notes??current.resolution_notes,data.labour_cost??current.labour_cost,
+      data.parts_cost??current.parts_cost,data.travel_cost??current.travel_cost]);
+    if(current.status!==data.status){
+      await db.query('INSERT INTO roadside_status_history(request_id,from_status,to_status,changed_by) VALUES($1,$2,$3,$4)',
+        [current.id,current.status,data.status,getId(req as AuthRequest).id]);
+      await notice(current.customer_id,`roadside:${current.id}:${data.status}`,'Roadside request updated',`Help request is now ${data.status.replaceAll('_',' ')}.`,db);
+    }
+    if(tech && tech!==current.technician_id)await notice(current.customer_id,`roadside:${current.id}:team:${tech}`,'Technician assigned','A service team has been assigned to your roadside request.',db);
+    if(data.status==='completed'&&current.status!=='completed'){
+      const v=(await db.query('SELECT mileage FROM vehicles WHERE id=$1',[current.vehicle_id])).rows[0];
+      const total=Number(rows[0].labour_cost)+Number(rows[0].parts_cost)+Number(rows[0].travel_cost);
+      await db.query(`INSERT INTO service_records(vehicle_id,roadside_request_id,completed_on,mileage,service_type,cost,notes)
+        VALUES($1,$2,current_date,$3,$4,$5,$6) ON CONFLICT(roadside_request_id) DO NOTHING`,
+        [current.vehicle_id,current.id,v.mileage,performed,total,data.resolution_notes??current.resolution_notes]);
+    }
+    return rows[0];
+  });broadcast([outcome.customer_id]);res.json(outcome);
+});
+app.post('/api/services',requireDealer,async(req,res)=>{
+  const data=z.object({vehicle_id:idText,completed_on:dateInput,mileage:integer,service_type:inputText(),
+    center_id:idText.optional(),cost:price,notes:z.string().default('')}).parse(req.body);
+  const result=await transaction(async db=>{
+    const v=(await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE',[data.vehicle_id])).rows[0];ensure(v,404,'Vehicle not found');
+    ensure(data.mileage>=v.mileage,400,'Odometer cannot decrease');
+    const {rows}=await db.query(`INSERT INTO service_records(vehicle_id,completed_on,mileage,service_type,center_id,cost,notes)
+      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[data.vehicle_id,data.completed_on,data.mileage,data.service_type,data.center_id??null,data.cost,data.notes]);
+    const cleaning=/clean|wash/i.test(data.service_type);
+    if(cleaning){
+      await db.query('UPDATE notifications SET is_read=true WHERE event_key LIKE $1',[`cleaning:${v.id}:%`]);
+      await db.query('UPDATE vehicles SET mileage=$2,last_cleaned_at=$3 WHERE id=$1',[v.id,data.mileage,data.completed_on]);
+    }
+    else{
+      await db.query('UPDATE notifications SET is_read=true WHERE event_key LIKE $1',[`service:${v.id}:%`]);
+      const next=nextService(data.completed_on,data.mileage,v.service_interval_months,v.service_interval_km);
+      await db.query(`UPDATE vehicles SET mileage=$2,last_service_date=$3,last_service_mileage=$2,next_service_date=$4,next_service_mileage=$5 WHERE id=$1`,
+        [v.id,data.mileage,data.completed_on,next.nextServiceDate,next.nextServiceMileage]);
+    }
+    if(v.customer_id) await notice(v.customer_id,`manualservice:${rows[0].id}`,'Service recorded',`${v.make} ${v.model}: ${data.service_type} completed.`,db);
+    return rows[0];
+  });broadcast();res.status(201).json(result);
+});
+app.post('/api/documents',requireDealer,async(req,res)=>{
+  const data=z.object({vehicle_id:idText,document_type:inputText(),reference_number:z.string().default(''),
+    expires_on:optionalDate,notes:z.string().default('')}).parse(req.body);
+  const {rows}=await query(`INSERT INTO documents(vehicle_id,document_type,reference_number,expires_on,notes)
+    VALUES($1,$2,$3,$4,$5) RETURNING *`,[data.vehicle_id,data.document_type,data.reference_number,data.expires_on??null,data.notes]);
+  broadcast();res.status(201).json(rows[0]);
+});
+app.patch('/api/documents/:id',requireDealer,async(req,res)=>{
+  const data=z.object({reference_number:z.string().default(''),expires_on:optionalDate,notes:z.string().default('')}).parse(req.body);
+  const current=(await query('SELECT * FROM documents WHERE id=$1',[req.params.id])).rows[0];ensure(current,404,'Document not found');
+  const {rows}=await query('UPDATE documents SET reference_number=$2,expires_on=$3,notes=$4 WHERE id=$1 RETURNING *',
+    [req.params.id,data.reference_number,data.expires_on??null,data.notes]);
+  await query('UPDATE notifications SET is_read=true WHERE event_key LIKE $1',[`document:${req.params.id}:%`]);
+  broadcast();res.json(rows[0]);
+});
+app.patch('/api/notifications/:id/read',async(req,res)=>{
+  const user=getId(req as AuthRequest);
+  const {rows}=await query('UPDATE notifications SET is_read=true WHERE id=$1 AND recipient_id=$2 RETURNING id',[req.params.id,user.id]);
+  ensure(rows[0],404,'Notification not found');res.json({ok:true});
+});
+app.get('/api/roadside/:id/history',async(req,res)=>{
+  const user=getId(req as AuthRequest);const r=(await query('SELECT * FROM roadside_requests WHERE id=$1',[req.params.id])).rows[0];
+  ensure(r,404,'Request not found');ensure(user.role==='dealer'||r.customer_id===user.id,403,'Not authorized');
+  res.json((await query('SELECT * FROM roadside_status_history WHERE request_id=$1 ORDER BY changed_at',[r.id])).rows);
+});
+
+io.use((socket,next)=>{
+  const raw=socket.request.headers.cookie||'';
+  const token=raw.split(';').map(s=>s.trim()).find(s=>s.startsWith('ft_session='))?.slice('ft_session='.length);
+  const user=identityFromToken(token ? decodeURIComponent(token):undefined);
+  if(!user)return next(new Error('Unauthorized socket'));
+  socket.data.user=user;next();
+});
+io.on('connection',socket=>{
+  const user=socket.data.user as Identity;
+  socket.join('user:'+user.id);
+  if(user.role==='dealer')socket.join('dealers');
+});
+app.use((err:unknown,_req:Request,res:Response,_next:NextFunction)=>{
+  if(err instanceof ZodError)return res.status(400).json({error:'Invalid form data',fields:err.flatten().fieldErrors});
+  const e=err as Error&{status?:number;code?:string};
+  if(e.code==='23505')return res.status(409).json({error:'This record already exists or conflicts with an active assignment.'});
+  if(e.code==='23503')return res.status(400).json({error:'A referenced customer, vehicle or service center was not found.'});
+  if(e.code==='23514')return res.status(400).json({error:'The data violates a required business rule.'});
+  const status=e.status||500;
+  if(status===500)console.error(e);
+  res.status(status).json({error:status===500?'Unexpected server error':e.message});
+});
+http.listen(port,()=>console.log(`FleetTrack API running on http://localhost:${port}`));

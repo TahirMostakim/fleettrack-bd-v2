@@ -1,0 +1,34 @@
+import 'dotenv/config';
+import bcrypt from 'bcryptjs';
+import { pool } from './db.js';
+const adminEmail=process.env.DEMO_ADMIN_EMAIL||'admin@fleettrack.local';
+const customerEmail=process.env.DEMO_CUSTOMER_EMAIL||'customer@fleettrack.local';
+const adminPassword=process.env.DEMO_ADMIN_PASSWORD||'Admin123!Change';
+const customerPassword=process.env.DEMO_CUSTOMER_PASSWORD||'Customer123!Change';
+const db=await pool.connect();
+try {
+  await db.query('BEGIN');
+  const dealer=(await db.query(`INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,$3,$4,'dealer')
+    ON CONFLICT(email) DO UPDATE SET full_name=EXCLUDED.full_name RETURNING id`,['Demo Dealer',adminEmail,'01700000000',await bcrypt.hash(adminPassword,12)])).rows[0];
+  const customer=(await db.query(`INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,$3,$4,'customer')
+    ON CONFLICT(email) DO UPDATE SET full_name=EXCLUDED.full_name RETURNING id`,['Demo Owner',customerEmail,'01800000000',await bcrypt.hash(customerPassword,12)])).rows[0];
+  const center=(await db.query(`INSERT INTO service_centers(name,address,phone,opening_hours,latitude,longitude)
+    SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM service_centers WHERE name=$1) RETURNING id`,[
+    'FleetTrack Workshop (Demo)','Tejgaon, Dhaka, Bangladesh','01700000000','Saturday–Thursday · 9 AM–6 PM',23.7639,90.4028])).rows[0] ||
+    (await db.query('SELECT id FROM service_centers WHERE name=$1',['FleetTrack Workshop (Demo)'])).rows[0];
+  const v=(await db.query(`INSERT INTO vehicles(make,model,category,year,registration_number,chassis_number,engine_number,mileage,status,customer_id,
+    service_interval_km,service_interval_months,last_service_date,last_service_mileage,next_service_date,next_service_mileage,cleaning_interval_days,last_cleaned_at)
+    VALUES('Toyota','Corolla','Car',2020,'DEMO-DHAKA-101','DEMO-CHASSIS-001','DEMO-ENG-001',24300,'sold',$1,5000,6,'2026-08-15',20000,'2027-02-15',25000,21,'2026-11-25')
+    ON CONFLICT(chassis_number) DO UPDATE SET customer_id=$1 RETURNING id`,[customer.id])).rows[0];
+  await db.query(`INSERT INTO sales(vehicle_id,customer_id,invoice_number,sale_price,sold_at,delivered_at,recorded_by)
+    VALUES($1,$2,'DEMO-INV-001',2850000,'2026-09-10','2026-09-12',$3)
+    ON CONFLICT(vehicle_id) DO NOTHING`,[v.id,customer.id,dealer.id]);
+  await db.query(`INSERT INTO technicians(name,phone,center_id,categories)
+    SELECT 'Demo Mobile Team A','01700000011',$1,ARRAY['Car','Motorcycle','CNG']::text[]
+    WHERE NOT EXISTS (SELECT 1 FROM technicians WHERE name='Demo Mobile Team A')`,[center.id]);
+  await db.query(`INSERT INTO documents(vehicle_id,document_type,reference_number,expires_on,notes)
+    SELECT $1,'Insurance','DEMO-INS-001','2027-01-15','Demo data: not verified'
+    WHERE NOT EXISTS (SELECT 1 FROM documents WHERE vehicle_id=$1 AND reference_number='DEMO-INS-001')`,[v.id]);
+  await db.query('COMMIT');
+  console.log('Demo seed complete. Dealer:',adminEmail,'Customer:',customerEmail);
+} catch(e) { await db.query('ROLLBACK'); throw e; } finally {db.release(); await pool.end();}

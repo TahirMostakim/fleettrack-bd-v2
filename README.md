@@ -1,2 +1,120 @@
-# fleettrack-bd-v2
-Vehicle Management System
+# FleetTrack BD — Dealership Management & After-Sales Platform
+
+A new, original full-stack CSE internship project. This is **not** a Figma Make export. It is a conventional, explainable React + Express + PostgreSQL application with real database-backed workflows.
+
+## Technology
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 19, TypeScript, Vite 6, Tailwind CSS 3, custom CSS |
+| Backend | Node.js, Express 5, TypeScript, Zod validation |
+| Database | PostgreSQL 16, SQL migrations and constraints |
+| Authentication | bcrypt password hashing, short-lived JWT in HTTP-only cookie, role authorization |
+| Live UI updates | Socket.IO, authenticated user/dealer rooms |
+| Maps | Leaflet and OpenStreetMap |
+
+> **Node:** use Node.js 22.12+ or Node.js 24 LTS. We deliberately chose Vite **6** instead of Vite 8 to avoid the Rolldown native binding issue experienced in the earlier project.
+
+## Local setup on macOS
+
+**Requirements:** Node.js 24 LTS recommended, Docker Desktop running (or an existing PostgreSQL installation).
+
+```bash
+# 1. Start local PostgreSQL (Docker Desktop)
+docker compose up -d
+
+# 2. Create local environment configuration
+cp api/.env.example api/.env
+# IMPORTANT: edit api/.env and set JWT_SECRET to a long random string.
+
+# 3. Install the frontend and API dependencies
+npm install
+
+# 4. Initialize tables and seed local demo accounts
+npm run db:init
+npm run db:seed
+
+# 5. Run both servers
+npm run dev
+```
+
+Open **http://localhost:5173**. API health: **http://localhost:4000/api/health**.
+
+Demo credentials (local use only, from `api/.env`):
+
+- Dealer: `admin@fleettrack.local` / `Admin123!Change`
+- Customer: `customer@fleettrack.local` / `Customer123!Change`
+
+Change them before any externally reachable deployment. The seeder does not reset passwords for existing users on a later run; this prevents accidental overwrites.
+
+### If Docker isn't installed
+
+Use a local PostgreSQL installation, or a managed PostgreSQL instance. Put its connection string in `api/.env` as `DATABASE_URL`. Run `npm run db:init` and `npm run db:seed` as above.
+
+### If your old project had the Rolldown error
+
+This is a separate project. **Do not copy `node_modules`, `package-lock.json`, or `vite.config.ts` from the old Figma repo.** In this folder use `npm install` and `npm run dev`.
+
+## Workflows implemented
+
+1. **Dealer:** signs in, creates an owner account, registers a vehicle, records a sale, and assigns ownership.
+2. **Customer:** sees only their own vehicles, docs, service history, bookings and roadside cases.
+3. **Service booking:** customer requests → dealer confirms date → starts service → completes with final charge → service history added **once**.
+4. **Maintenance:** configurable manufacturer/dealer-verified intervals. No invented defaults. Date and odometer reminders are generated and deduplicated.
+5. **Roadside:** owner submits a location/address and problem → dealer accepts → assigns compatible available technician → confirms ETA → on the way → arrived → completed. Unique PostgreSQL index prevents simultaneous double assignment.
+6. **Notifications:** stored in PostgreSQL; authenticated Socket.IO events trigger view refresh for customer and dealer.
+7. **Documents:** dealer enters expiry records; reminders are generated from actual dates; no fake government verification.
+8. **Maps and recovery reporting:** dealer-owned service-center map and customer-shared roadside locations; vehicle owners/dealers can flag a vehicle as missing. **Not live vehicle tracking or an automatic police report.**
+
+## Boundaries and honest limitations
+
+- Actual stolen-car tracking needs a physical GPS device, cellular connection, tracker provider API, and owner permission. This version does **not** invent coordinates or show fake live movement.
+- Emergency requests and statuses are handled digitally. Submitting one does not dispatch a physical team automatically.
+- SMS/WhatsApp/email, payments, government verification, push notifications and a general-purpose AI assistant are **not** connected.
+- This is an **internship MVP**, not an audited production service. Before commercial deployment, add HTTPS, CSRF protections and deployment hardening, password resets, background reminder scheduler, structured audit logs, production monitoring and backups.
+- Local Docker credentials in `docker-compose.yml` are **development-only**, not for production.
+
+## Code organization
+
+```
+fleettrack-bd-rebuild/
+  web/src/App.tsx        React application and forms
+  web/src/MapPanel.tsx   Leaflet maps
+  web/src/api.ts         HTTP client
+  api/src/server.ts      REST routes, authorization, real-time events
+  api/src/rules.ts       State transitions, scheduling calculation
+  api/src/rules.test.ts  Focused rule tests
+  api/src/seed.ts        Sample dealer, customer, vehicle, workshop
+  db/schema.sql          PostgreSQL schema, relations and constraints
+  docs/architecture.md   ERD and viva explanation
+```
+
+## Quality checks
+
+```bash
+npm run build
+npm test
+```
+
+These commands validate TypeScript and pure business rules. API integration tests additionally require a running PostgreSQL database.
+
+## Creating a new GitHub repository
+
+From your GitHub account, create a **private empty repository** named `fleettrack-bd-v2`. Then, from this extracted project folder:
+
+```bash
+git init
+git add .
+git commit -m "Initial FleetTrack BD original full-stack implementation"
+git branch -M main
+git remote add origin https://github.com/TahirMostakim/fleettrack-bd-v2.git
+git push -u origin main
+```
+
+Do **not** commit `.env`, production passwords, database dump or `node_modules`. `.gitignore` excludes these.
+
+## Demonstration sequence for your teacher
+
+Dealer login → create a customer → register an in-stock vehicle → record sale → customer login → book servicing → dealer confirms/completes → service history appears → customer requests roadside support → dealer assigns technician → updates status → owner sees updates.
+
+Be able to explain the normalized tables, foreign keys, request validation, role authorization, transactions, unique constraints, state transition rules and Socket.IO event broadcasting. The design is intentionally conventional and transparent rather than a generated-looking animated showcase.
