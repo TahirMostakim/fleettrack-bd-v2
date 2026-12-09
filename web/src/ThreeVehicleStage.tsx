@@ -189,6 +189,7 @@ export function ThreeVehicleStage({category,color,compact=false}:StageProps) {
     controls.minPolarAngle=.48;controls.maxPolarAngle=1.50;
     controls.target.set(0,1.0,0);
     controls.enableDamping=true;controls.dampingFactor=.065;
+    controls.update();controls.saveState();
 
     scene.add(new THREE.AmbientLight(0xc7d6ff,2.0));
     const primary=new THREE.DirectionalLight(0xffffff,4.8);
@@ -224,8 +225,11 @@ export function ThreeVehicleStage({category,color,compact=false}:StageProps) {
       frame=window.requestAnimationFrame(tick);
       const delta=Math.min(.04,clock.getDelta());
       if(!visible||document.hidden)return;
-      if(spinRef.current&&!reduce.matches)group.rotation.y+=delta*.30;
-      if(!reduce.matches)group.position.y=.045+Math.sin(clock.elapsedTime*1.25)*.027;
+      const model=sceneRef.current?.group;
+      if(model){
+        if(spinRef.current&&!reduce.matches)model.rotation.y+=delta*.30;
+        if(!reduce.matches)model.position.y=.045+Math.sin(clock.elapsedTime*1.25)*.027;
+      }
       controls.update();
       renderer.render(scene,camera);
     };
