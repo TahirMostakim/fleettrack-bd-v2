@@ -3,12 +3,12 @@ import {io, type Socket} from 'socket.io-client';
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowRight, Bell, CalendarDays, CarFront, Check,
   CheckCircle2, ChevronRight, CircleHelp, ClipboardList, Clock3, Database, FileText,
-  Gauge, LayoutDashboard, LifeBuoy, LockKeyhole, LogOut, MapPin, Menu, Plus, Search,
+  Gauge, LayoutDashboard, LifeBuoy, LockKeyhole, LogOut, MapPin, Menu, Plus, Search, ArrowLeftRight, Wifi, WifiOff, Sparkles, RefreshCcw,
   ShieldCheck, Users, Wrench, X
 } from 'lucide-react';
 import {MapPanel} from './MapPanel';
 import {api,post,patch,loadMe,loadOverview,base} from './api';
-import type {User,Overview,Vehicle,Booking,Roadside,Notice,Technician} from './types';
+import type {User,Overview,Vehicle,Booking,Roadside,Notice,Technician,Role} from './types';
 
 type Page='overview'|'vehicles'|'sales'|'customers'|'bookings'|'roadside'|'services'|'centers'|'documents'|'notifications'|'map';
 type Dialog='documentUpdate'|'package'|'vehicle'|'sale'|'customer'|'booking'|'roadside'|'center'|'technician'|'service'|'document'|'mileage'|'dispatch'|'bookingUpdate'|'consent'|null;
@@ -48,15 +48,22 @@ function SelectField({name,label,children,required=false,defaultValue}:{name:str
 const opt=(a:{id:string;label:string}[])=>(a.map(x=><option value={x.id} key={x.id}>{x.label}</option>));
 function Table({head,children}:{head:string[];children:ReactNode}){return <div className="table-scroll"><table><thead><tr>{head.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>}
 
-function SignIn({onLogin}:{onLogin:(u:User)=>void}){
+function SignIn({onLogin,initialRole}:{onLogin:(u:User)=>void;initialRole:Role}){
   const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+  const [role,setRole]=useState<Role>(initialRole);const [fillDemo,setFillDemo]=useState(false);
+  const changeRole=(next:Role)=>{setRole(next);setFillDemo(false);setError('')};
   async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError('');const f=new FormData(e.currentTarget);
-    try{const r=await post<{user:User}>('/auth/login',{email:f.get('email'),password:f.get('password')});onLogin(r.user)}catch(err){setError((err as Error).message)}finally{setBusy(false)}
+    try{const r=await post<{user:User}>('/auth/login',{email:f.get('email'),password:f.get('password')});if(r.user.role!==role){await api('/auth/logout',{method:'POST'});throw new Error(`This is a ${r.user.role} account. Choose the ${r.user.role} workspace instead.`)}onLogin(r.user)}catch(err){setError((err as Error).message)}finally{setBusy(false)}
   }
-  return <div className="login-wrap"><div className="login-side"><div className="login-brand"><div className="mark"><CarFront size={22}/></div><strong>FleetTrack <span>BD</span></strong></div><div className="login-message"><p className="eyebrow light">DEALERSHIP OPERATIONS</p><h1>After-sales care,<br/>from one workspace.</h1><p>Manage vehicles, customers, workshop appointments and roadside assistance in a single connected system.</p></div><div className="login-foot">BUILT FOR BANGLADESHI VEHICLE DEALERSHIPS</div></div>
-    <div className="login-form-side"><div className="login-form-card"><span className="mini-kicker">Welcome to FleetTrack BD</span><h2>Sign in to your workspace</h2><p>Use your dealership or customer account.</p>
-      <form onSubmit={submit} className="stack gap-lg"><Field name="email" label="Email address" type="email" required placeholder="your@email.com"/><Field name="password" label="Password" type="password" required placeholder="Enter password"/>{error&&<p className="form-error">{error}</p>}<Button type="submit" disabled={busy}>{busy?'Signing in…':'Sign in'}<ArrowRight size={17}/></Button></form>
-      <div className="demo-hint"><CircleHelp size={16}/><div><strong>Local demonstration</strong><p>Seeded demo accounts are listed in the project README. Never use these passwords for a public deployment.</p></div></div>
+  return <div className="login-wrap"><div className="login-side"><div className="login-brand"><div className="mark"><CarFront size={22}/></div><strong>FleetTrack <span>BD</span></strong><span className="brand-version">WORKSPACE 2.0</span></div>
+    <div className="login-scene" aria-hidden="true"><div className="scene-orbit orbit-one"/><div className="scene-orbit orbit-two"/><div className="scene-platform"><div className="scene-platform-head"><span>FLEET / OPERATIONS</span><Activity size={17}/></div><div className="scene-vehicle"><CarFront size={78} strokeWidth={1.2}/></div><div className="scene-platform-foot"><span>Vehicles</span><span>Service</span><span>Dispatch</span></div></div><div className="scene-float scene-float-one"><ShieldCheck size={17}/> Secure access</div><div className="scene-float scene-float-two"><Sparkles size={17}/> Connected workflows</div></div>
+    <div className="login-message"><p className="eyebrow light"><span className="glow-dot"/> VEHICLE MANAGEMENT, REIMAGINED</p><h1>Drive the future.<br/><span>Manage every mile.</span></h1><p>Inventory, ownership, service and roadside assistance—beautifully connected in one intelligent workspace.</p></div><div className="login-foot">DESIGNED FOR BANGLADESH · BUILT FOR REAL OPERATIONS</div></div>
+    <div className="login-form-side"><div className="login-form-card"><span className="mini-kicker"><Sparkles size={14}/> Welcome to FleetTrack BD</span><h2>Your workspace awaits.</h2><p>Select your workspace and sign in with your own account.</p>
+      <div className="role-switch" role="group" aria-label="Choose account workspace"><button type="button" className={role==='dealer'?'selected':''} aria-pressed={role==='dealer'} onClick={()=>changeRole('dealer')}><ShieldCheck size={19}/><span>Dealer</span></button><button type="button" className={role==='customer'?'selected':''} aria-pressed={role==='customer'} onClick={()=>changeRole('customer')}><CarFront size={19}/><span>Customer</span></button></div>
+      <p className="role-helper">{role==='dealer'?'Manage stock, sales and service operations.':'Access your vehicles, bookings and roadside help.'}</p>
+      <form key={role+(fillDemo?'-demo':'')} onSubmit={submit} className="stack gap-lg"><Field name="email" label="Email address" type="email" required placeholder="your@email.com" defaultValue={import.meta.env.DEV?(role==='dealer'?'admin@fleettrack.local':'customer@fleettrack.local'):''}/><Field name="password" label="Password" type="password" required placeholder="Enter your password" defaultValue={import.meta.env.DEV&&fillDemo?(role==='dealer'?'Admin123!Change':'Customer123!Change'):''}/>{error&&<p className="form-error">{error}</p>}<Button type="submit" disabled={busy}>{busy?'Signing in…':`Continue as ${role==='dealer'?'dealer':'customer'}`}<ArrowRight size={17}/></Button></form>
+      {import.meta.env.DEV&&<button type="button" className="demo-fill" onClick={()=>setFillDemo(v=>!v)}>{fillDemo?'Demo credentials filled':'Fill local demo credentials'}<ArrowRight size={14}/></button>}
+      <div className="demo-hint"><LockKeyhole size={17}/><div><strong>Protected by account permissions</strong><p>Switching workspace changes the sign-in choice, not your access rights. Only the matching account can enter.</p></div></div>
     </div></div></div>;
 }
 
@@ -65,16 +72,25 @@ export default function App(){
  const [page,setPage]=useState<Page>('overview'),[dialog,setDialog]=useState<Dialog>(null),[selected,setSelected]=useState<string>('');
  const [error,setError]=useState(''),[flash,setFlash]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[nav,setNav]=useState(false);
  const [coords,setCoords]=useState<{latitude:number;longitude:number}|null>(null),[locationFeedback,setLocationFeedback]=useState('');
+ const [loginRole,setLoginRole]=useState<Role>('dealer');
+ const [connection,setConnection]=useState<'connecting'|'connected'|'offline'>('connecting');
+ const [lastSynced,setLastSynced]=useState<Date|null>(null);
  useEffect(()=>{loadMe().then(x=>setUser(x.user)).catch(()=>{}).finally(()=>setChecking(false))},[]);
- async function refresh(){setLoading(true);try{setData(await loadOverview());setError('')}catch(e){setError((e as Error).message)}finally{setLoading(false)}}
- useEffect(()=>{if(!user)return;void refresh();let socket:Socket|undefined;
-  try{socket=io(base||window.location.origin,{withCredentials:true,path:'/socket.io'});socket.on('records:changed',()=>void refresh())}catch{}
-  return()=>{socket?.disconnect()};
+ async function refresh(){setLoading(true);try{setData(await loadOverview());setLastSynced(new Date());setError('')}catch(e){setError((e as Error).message)}finally{setLoading(false)}}
+ useEffect(()=>{if(!user)return;void refresh();setConnection('connecting');let socket:Socket|undefined;
+  try{socket=io(base||window.location.origin,{withCredentials:true,path:'/socket.io'});
+    socket.on('connect',()=>setConnection('connected'));
+    socket.on('disconnect',()=>setConnection('offline'));
+    socket.on('connect_error',()=>setConnection('offline'));
+    socket.on('records:changed',()=>void refresh());
+  }catch{setConnection('offline')}
+  const fallback=window.setInterval(()=>void refresh(),60000);
+  return()=>{socket?.disconnect();window.clearInterval(fallback)};
  },[user?.id]);
  function navigate(p:Page){setPage(p);setNav(false);setDialog(null)}
  function open(d:Dialog,id=''){setSelected(id);setCoords(null);setLocationFeedback('');setError('');setDialog(d)}
  async function perform(fn:()=>Promise<unknown>,success:string){setBusy(true);setError('');try{await fn();setDialog(null);setFlash(success);await refresh();setTimeout(()=>setFlash(''),4800)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
- async function signOut(){await api('/auth/logout',{method:'POST'}).catch(()=>{});setUser(null);setData(blank);setPage('overview')}
+ async function signOut(targetRole:Role='dealer'){await api('/auth/logout',{method:'POST'}).catch(()=>{});setUser(null);setLoginRole(targetRole);setConnection('connecting');setLastSynced(null);setData(blank);setPage('overview');setNav(false)}
  const dealer=user?.role==='dealer';
  const unread=data.notifications.filter(n=>!n.is_read).length;
  const pendingRequests=data.requests.filter(r=>r.status==='pending').length;
@@ -136,23 +152,23 @@ export default function App(){
   setLocationFeedback('Requesting permission…');navigator.geolocation.getCurrentPosition(p=>{setCoords({latitude:p.coords.latitude,longitude:p.coords.longitude});setLocationFeedback('Location shared for this request only.')},()=>setLocationFeedback('Location unavailable or permission denied. Please enter an address.'),{timeout:10000});
  }
  if(checking)return <div className="boot">Loading FleetTrack BD…</div>;
- if(!user)return <SignIn onLogin={setUser}/>;
+ if(!user)return <SignIn initialRole={loginRole} onLogin={setUser}/>;
  return <div className="app">
    {nav&&<button className="mobile-scrim" aria-label="Close navigation" onClick={()=>setNav(false)}/>}
    <aside className={'sidebar '+(nav?'shown':'')}>
      <div className="brand"><div className="mark"><CarFront size={20}/></div><div><strong>FleetTrack <span>BD</span></strong><small>DEALERSHIP OPERATIONS</small></div></div>
      <div className="sidebar-divider"/><p className="nav-caption">WORKSPACE</p>
      <nav className="nav-links">{pages.map(x=><button key={x.key} className={page===x.key?'on':''} onClick={()=>navigate(x.key)}>{x.icon}<span>{x.label}</span>{!!x.flag&&<em>{x.flag}</em>}</button>)}</nav>
-     <div className="sidebar-bottom"><div className="system-note"><ShieldCheck size={16}/><span>Role-based access<br/><small>{dealer?'Dealer workspace':'Owner workspace'}</small></span></div><button onClick={signOut}><LogOut size={17}/> Sign out</button></div>
+     <div className="sidebar-bottom"><div className="system-note"><ShieldCheck size={16}/><span>Role-based access<br/><small>{dealer?'Dealer workspace':'Owner workspace'}</small></span></div><button className="sidebar-switch" onClick={()=>void signOut(dealer?'customer':'dealer')}><ArrowLeftRight size={17}/> Switch to {dealer?'customer':'dealer'} login</button><button onClick={()=>void signOut()}><LogOut size={17}/> Sign out</button></div>
    </aside>
    <div className="body">
-     <div className="topbar"><div className="topbar-start"><button className="mobile-menu" onClick={()=>setNav(true)} aria-label="Open menu"><Menu size={22}/></button><div><p className="breadcrumb">FleetTrack BD / {dealer?'Dealer':'Owner'} workspace</p><h1>{title[page]}</h1></div></div><div className="topbar-actions"><span className="user-chip">{user.full_name.charAt(0).toUpperCase()}</span><span className="greeting">{user.full_name}</span><button className="alert-trigger" onClick={()=>navigate('notifications')} title="Notifications"><Bell size={19}/>{unread>0&&<b>{unread}</b>}</button></div></div>
-     <main className="content">
+     <div className="topbar"><div className="topbar-start"><button className="mobile-menu" onClick={()=>setNav(true)} aria-label="Open menu"><Menu size={22}/></button><div><p className="breadcrumb">FleetTrack BD / {dealer?'Dealer':'Owner'} workspace</p><h1>{title[page]}</h1></div></div><div className="topbar-actions"><div className={'live-pill '+connection} title={connection==='connected'?'Real-time notifications connected':`Real-time channel ${connection}`}><span className="live-indicator"/>{connection==='connected'?'Live sync':connection==='connecting'?'Connecting':'Offline'}</div><button className="sync-button" onClick={()=>void refresh()} disabled={loading} aria-label="Refresh records" title={lastSynced?`Last synced ${lastSynced.toLocaleTimeString()}`:'Refresh records'}><RefreshCcw size={16}/></button><button className="workspace-switch" onClick={()=>void signOut(dealer?'customer':'dealer')} title="Sign out and choose the other workspace"><ArrowLeftRight size={15}/><span>{dealer?'Customer':'Dealer'} view</span></button><span className="user-chip">{user.full_name.charAt(0).toUpperCase()}</span><span className="greeting">{user.full_name}</span><button className="alert-trigger" onClick={()=>navigate('notifications')} title="Notifications"><Bell size={19}/>{unread>0&&<b>{unread}</b>}</button></div></div>
+     <main className="content content-enter" key={page}>
        {error&&!dialog&&<div className="error-notice"><AlertTriangle size={17}/>{error}<button onClick={()=>setError('')}><X size={16}/></button></div>}
        {flash&&<div className="success-notice"><CheckCircle2 size={18}/>{flash}</div>}
        {loading&&<div className="sync-caption">Synchronizing records…</div>}
        {page==='overview'&&<>
-         <div className="page-intro"><div><p className="eyebrow">{dealer?'DEALER OPERATIONS':'OWNER SELF-SERVICE'}</p><h2>{dealer?'Your dealership, organized.':'Your vehicle care at a glance.'}</h2><p>{dealer?'One place for stock, handovers, workshop bookings and emergency support.':'View service schedules, book appointments and request roadside assistance.'}</p></div><div className="quick-actions">{dealer?<Button onClick={()=>open('vehicle')}><Plus size={16}/> Add vehicle</Button>:<Button variant="danger" onClick={()=>open('roadside')}><LifeBuoy size={16}/> Emergency help</Button>}</div></div>
+         <div className="page-intro dashboard-hero"><div className="hero-copy"><p className="eyebrow"><span className="glow-dot"/> {dealer?'DEALER COMMAND CENTER':'YOUR VEHICLE UNIVERSE'}</p><h2>{dealer?'Every mile, under control.':'Your journey. Beautifully managed.'}</h2><p>{dealer?'From showroom to service bay, your operations flow seamlessly.':'Everything your vehicle needs, all in one beautifully connected space.'}</p><div className="hero-chips"><span><ShieldCheck size={14}/> Verified records</span><span><Activity size={14}/> Service workflow</span></div></div><div className="hero-art" aria-hidden="true"><div className="hero-art-ring"/><div className="hero-art-core"><CarFront size={68} strokeWidth={1.2}/></div><span className="hero-art-chip top"><Wrench size={17}/></span><span className="hero-art-chip bottom"><MapPin size={17}/></span></div><div className="quick-actions">{dealer?<Button onClick={()=>open('vehicle')}><Plus size={16}/> Add vehicle</Button>:<Button variant="danger" onClick={()=>open('roadside')}><LifeBuoy size={16}/> Emergency help</Button>}</div></div>
          <div className="metrics">
            <div className="metric"><div className="metric-icon"><CarFront size={21}/></div><span>{dealer?'Total vehicles':'My vehicles'}</span><strong>{data.vehicles.length}</strong><small>{data.vehicles.filter(v=>v.status==='sold').length} sold</small></div>
            <div className="metric"><div className="metric-icon blue"><CalendarDays size={21}/></div><span>Service bookings</span><strong>{data.bookings.length}</strong><small>{pendingBookings} pending</small></div>
