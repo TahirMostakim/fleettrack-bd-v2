@@ -5,7 +5,7 @@
  * Never falls back to a fake login or browser-only database.
  */
 import { spawnSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -37,7 +37,9 @@ try {
     say('Keeping the existing api/.env and its configured database credentials.');
   }
 
-  if (!existsSync(resolve(root,'node_modules'))) run('npm', ['install']);
+  // Reinstall when new workspace dependencies (e.g. Three.js for the 3D showroom) are missing.
+  if (!existsSync(resolve(root,'node_modules')) || !existsSync(resolve(root,'node_modules/three')))
+    run('npm', ['install']);
   run('docker', ['compose', 'up', '-d', '--wait', 'postgres']);
   run('npm', ['run', 'db:init']);
   run('npm', ['run', 'db:seed']);
