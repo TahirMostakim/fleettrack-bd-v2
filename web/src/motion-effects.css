@@ -11,7 +11,8 @@
 }
 .ft-brand-logo img,
 .ft-brand-logo:hover img {
-  filter: none;
+  /* Slight contrast correction for visibility on a dark sidebar; zero shadow/bloom. */
+  filter: brightness(1.55) saturate(1.06);
   animation: none;
   opacity: 1;
 }
