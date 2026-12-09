@@ -13,4 +13,5 @@ import './vehicle-picker.css';
 import './page-journey.css';
 import './motion-effects.css';
 import './language-switch.css';
+import './guide-polish.css';
 createRoot(document.getElementById('root')!).render(<React.StrictMode><LanguageProvider><ScreenErrorBoundary><App/></ScreenErrorBoundary><PointerLightTrail/></LanguageProvider></React.StrictMode>);

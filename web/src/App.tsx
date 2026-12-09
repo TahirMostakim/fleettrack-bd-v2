@@ -13,11 +13,13 @@ import {BrandLogo} from './BrandLogo';
 import {SidebarFleetBackdrop} from './SidebarFleetBackdrop';
 import {VehicleTypePicker, vehicleCategories, type VehicleCategory} from './VehicleTypePicker';
 import {PageJourney} from './PageJourney';
+import {UserGuide} from './UserGuide';
+import {AmbientParallax} from './AmbientParallax';
 import {LanguageSwitch,useLanguage} from './Language';
 import {api,post,patch,loadMe,loadOverview,base} from './api';
 import type {User,Overview,Vehicle,Booking,Roadside,Notice,Technician,Role} from './types';
 
-type Page='overview'|'vehicles'|'sales'|'customers'|'bookings'|'roadside'|'services'|'centers'|'documents'|'notifications'|'map';
+type Page='overview'|'vehicles'|'sales'|'customers'|'bookings'|'roadside'|'services'|'centers'|'documents'|'notifications'|'map'|'guide';
 type Dialog='documentUpdate'|'package'|'vehicle'|'sale'|'customer'|'booking'|'roadside'|'center'|'technician'|'service'|'document'|'mileage'|'dispatch'|'bookingUpdate'|'consent'|null;
 const blank:Overview={packages:[],vehicles:[],sales:[],customers:[],bookings:[],requests:[],services:[],documents:[],centers:[],technicians:[],notifications:[]};
 const money=(n:number|null|undefined)=>`৳ ${Number(n??0).toLocaleString('en-BD')}`;
@@ -141,9 +143,10 @@ export default function App(){
   centers: {icon:<MapPin size={22}/>, description: dealer?'Manage workshop locations and available services.':'Find registered service centers and workshop details.'},
   documents: {icon:<FileText size={22}/>, description: 'Track insurance, registrations and document expiry.'},
   notifications: {icon:<Bell size={22}/>, description: 'Keep up with important account and service updates.'},
-  map: {icon:<MapPin size={22}/>, description: 'Explore verified service center locations and shared assistance pins.'}
+  map: {icon:<MapPin size={22}/>, description: 'Explore verified service center locations and shared assistance pins.'},
+  guide: {icon:<CircleHelp size={22}/>, description: 'Learn how to use your workspace, step by step.'}
  };
- const title:Record<Page,string>={overview:'Overview',vehicles:dealer?'Vehicle inventory':'My vehicles',sales:'Sales & handovers',customers:'Customers',bookings:'Service bookings',roadside:'Roadside assistance',services:'Service history',centers:'Service centers',documents:'Documents & expiry',notifications:'Notifications',map:'Service locations'};
+ const title:Record<Page,string>={overview:'Overview',vehicles:dealer?'Vehicle inventory':'My vehicles',sales:'Sales & handovers',customers:'Customers',bookings:'Service bookings',roadside:'Roadside assistance',services:'Service history',centers:'Service centers',documents:'Documents & expiry',notifications:'Notifications',map:'Service locations',guide:'User Guide'};
  const pages:{key:Page;label:string;icon:ReactNode;flag?:number}[] = dealer?[
    {key:'overview',label:'Overview',icon:<LayoutDashboard size={18}/>},
    {key:'vehicles',label:'Vehicle inventory',icon:<CarFront size={18}/>},
@@ -154,7 +157,8 @@ export default function App(){
    {key:'services',label:'Service history',icon:<Wrench size={18}/>},
    {key:'centers',label:'Service centers',icon:<MapPin size={18}/>},
    {key:'documents',label:'Documents',icon:<FileText size={18}/>},
-   {key:'map',label:'Locations map',icon:<MapPin size={18}/>}]:[
+   {key:'map',label:'Locations map',icon:<MapPin size={18}/>},
+   {key:'guide',label:'User Guide',icon:<CircleHelp size={18}/>}]:[
    {key:'overview',label:'My dashboard',icon:<LayoutDashboard size={18}/>},
    {key:'vehicles',label:'My vehicles',icon:<CarFront size={18}/>},
    {key:'bookings',label:'Book a service',icon:<CalendarDays size={18}/>},
@@ -162,7 +166,8 @@ export default function App(){
    {key:'services',label:'Service booklet',icon:<Wrench size={18}/>},
    {key:'documents',label:'My documents',icon:<FileText size={18}/>},
    {key:'centers',label:'Service centers',icon:<MapPin size={18}/>},
-   {key:'map',label:'Find a workshop',icon:<MapPin size={18}/>}
+   {key:'map',label:'Find a workshop',icon:<MapPin size={18}/>},
+   {key:'guide',label:'User Guide',icon:<CircleHelp size={18}/>}
   ];
  async function submitForm(e:FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);
   const s=(k:string)=>String(f.get(k)||'').trim(),n=(k:string)=>s(k)===''?null:Number(s(k));
@@ -195,10 +200,11 @@ export default function App(){
      <SidebarFleetBackdrop/>
      <div className="brand ft-sidebar-brand"><BrandLogo placement="sidebar"/></div>
      <div className="sidebar-divider"/><p className="nav-caption">{t("WORKSPACE")}</p>
-     <nav className="nav-links">{pages.map(x=><button key={x.key} className={page===x.key?'on':''} onClick={()=>navigate(x.key)}>{x.icon}<span>{t(x.label)}</span>{!!x.flag&&<em>{x.flag}</em>}</button>)}</nav>
+     <nav className="nav-links">{pages.map(x=><button key={x.key} aria-current={page===x.key?"page":undefined} className={page===x.key?'on':''} onClick={()=>navigate(x.key)}>{x.icon}<span>{t(x.label)}</span>{!!x.flag&&<em>{x.flag}</em>}</button>)}</nav>
      <div className="sidebar-bottom"><div className="system-note"><ShieldCheck size={16}/><span>{t("Role-based access")}<br/><small>{t(dealer?"Dealer workspace":"Owner workspace")}</small></span></div><button className="sidebar-switch" onClick={()=>void signOut(dealer?'customer':'dealer')}><ArrowLeftRight size={17}/>{t(dealer?'Switch to customer login':'Switch to dealer login')}</button><button onClick={()=>void signOut()}><LogOut size={17}/>{t("Sign out")}</button></div>
    </aside>
    <div className="body">
+     <AmbientParallax/>
      <div className="topbar"><div className="topbar-start"><button className="mobile-menu" onClick={()=>setNav(true)} aria-label="Open menu"><Menu size={22}/></button><div className="ft-topbar-brand"><BrandLogo placement="topbar"/></div><div className="ft-page-title"><span className="ft-topbar-page-icon" aria-hidden="true">{pageVisuals[page].icon}</span><div><p className="breadcrumb">{t(dealer?'FleetTrack BD / Dealer workspace':'FleetTrack BD / Owner workspace')}</p><h1>{t(title[page])}</h1></div></div></div><div className="topbar-actions"><LanguageSwitch compact/><div className={'live-pill '+connection} title={connection==='connected'?'Real-time notifications connected':`Real-time channel ${connection}`}><span className="live-indicator"/>{t(connection==='connected'?'Live sync':connection==='connecting'?'Connecting':'Offline updates')}</div><button className="sync-button" onClick={()=>void refresh()} disabled={loading} aria-label="Refresh records" title={lastSynced?`Last synced ${lastSynced.toLocaleTimeString()}`:'Refresh records'}><RefreshCcw size={16}/></button><button className="workspace-switch" onClick={()=>void signOut(dealer?'customer':'dealer')} title="Sign out and choose the other workspace"><ArrowLeftRight size={15}/><span>{t(dealer?'Customer view':'Dealer view')}</span></button><span className="user-chip">{user.full_name.charAt(0).toUpperCase()}</span><span className="greeting">{user.full_name}</span><button className="alert-trigger" onClick={()=>navigate('notifications')} title="Notifications"><Bell size={19}/>{unread>0&&<b>{unread}</b>}</button></div></div>
      <main className="content content-enter" key={page}>
        {error&&!dialog&&<div className="error-notice"><AlertTriangle size={17}/>{error}<button onClick={()=>setError('')}><X size={16}/></button></div>}
@@ -210,10 +216,11 @@ export default function App(){
            <h2 id="ft-page-banner-title">{t(title[page])}</h2><p>{t(pageVisuals[page].description)}</p></div>
          <span className="ft-page-banner__decoration" aria-hidden="true"><Sparkles size={34}/></span>
        </section>}
-       {page!=='overview'&&page!=='vehicles'&&
+       {page!=='overview'&&page!=='vehicles'&&page!=='guide'&&
          <PageJourney page={page} data={data} dealer={dealer}
            onNavigate={destination=>navigate(destination)}
            onCreate={action=>open(action)}/>}
+       {page==='guide'&&<UserGuide dealer={dealer} onNavigate={destination=>{navigate(destination);window.scrollTo(0,0);}}/>}
        {page==='overview'&&<>
          <div className="page-intro dashboard-hero"><div className="hero-copy"><p className="eyebrow"><span className="glow-dot"/> {dealer?'DEALER COMMAND CENTER':'YOUR VEHICLE UNIVERSE'}</p><h2>{dealer?'Every mile, under control.':'Your journey. Beautifully managed.'}</h2><p>{dealer?'From showroom to service bay, your operations flow seamlessly.':'Everything your vehicle needs, all in one beautifully connected space.'}</p><div className="hero-chips"><span><ShieldCheck size={14}/>{t(" Verified records")}</span><span><Activity size={14}/>{t(" Service workflow")}</span></div></div><div className="hero-art" aria-hidden="true"><div className="hero-art-ring"/><div className="hero-art-core"><CarFront size={68} strokeWidth={1.2}/></div><span className="hero-art-chip top"><Wrench size={17}/></span><span className="hero-art-chip bottom"><MapPin size={17}/></span></div><div className="quick-actions">{dealer?<Button onClick={()=>open('vehicle')}><Plus size={16}/>{t(" Add vehicle")}</Button>:<Button variant="danger" onClick={()=>open('roadside')}><LifeBuoy size={16}/>{t(" Emergency help")}</Button>}</div></div>
          <div className="metrics">

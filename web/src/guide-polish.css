@@ -1,0 +1,86 @@
+/* Keep the original logo artwork legible. A compact, light frosted tile
+   provides contrast without modifying its dark blue lettering or adding glow. */
+.ft-themed-app .sidebar .brand.ft-sidebar-brand {
+  width:184px;max-width:100%;align-self:center;flex-shrink:0;
+  padding:8px 10px;margin:3px auto 1px;
+  background:linear-gradient(145deg,#f8fbff,#e5edf8);
+  border:1px solid #ffffffd9;border-radius:16px;
+  box-shadow:none;
+}
+.login-brand.ft-brand-header {
+  background:linear-gradient(145deg,#f8fbff,#e5edf8);
+  padding:7px 11px;border:1px solid #ffffffd9;border-radius:15px;
+}
+.ft-brand-logo--sidebar {--ft-logo-width:162px;}
+.ft-brand-logo--login {--ft-logo-width:146px;}
+.ft-brand-logo,.ft-brand-logo:hover {filter:none;box-shadow:none;background:transparent;animation:ftLogoGentleFloat 5.4s ease-in-out infinite;}
+.ft-brand-logo img,.ft-brand-logo:hover img {filter:none;animation:none;opacity:1;}
+.ft-brand-logo__ambient {display:none!important;}
+.ft-brand-logo__beam {mix-blend-mode:screen;}
+@keyframes ftLogoGentleFloat {0%,100%{transform:translateY(1px);}50%{transform:translateY(-3px);}}
+/* Move only the decorative layer; content, forms and cursor remain stationary. */
+.ft-themed-app .ft-parallax {
+  position:fixed;inset:0 0 0 256px;z-index:0;overflow:hidden;
+  pointer-events:none;--ft-parallax-x:0px;--ft-parallax-y:0px;
+}
+.ft-parallax-orbs,.ft-parallax-lines {position:absolute;inset:-110px;pointer-events:none;will-change:transform;}
+.ft-parallax-orbs {
+  background:radial-gradient(ellipse at 22% 28%,color-mix(in srgb,var(--ft-page-primary) 17%,transparent),transparent 41%),
+  radial-gradient(ellipse at 80% 59%,color-mix(in srgb,var(--ft-page-secondary) 21%,transparent),transparent 44%);
+  transform:translate3d(var(--ft-parallax-x),var(--ft-parallax-y),0);
+}
+.ft-parallax-lines {
+  background:repeating-linear-gradient(125deg,transparent 0 110px,color-mix(in srgb,var(--ft-page-primary) 6%,transparent) 111px,transparent 113px 190px);
+  transform:translate3d(calc(var(--ft-parallax-x) * -0.65),calc(var(--ft-parallax-y) * -0.4),0);
+  opacity:.6;
+}
+.ft-themed-app[data-page="guide"] {--ft-page-primary:#4d65b0;--ft-page-secondary:#50b8bd;--ft-page-soft:#eaf0ff;--ft-page-outline:#d0ddf3;--ft-page-tint:#f5f9ff;}
+.ft-guide {display:flex;flex-direction:column;gap:20px;min-width:0;}
+.ft-guide-intro {display:flex;align-items:center;gap:22px;border:1px solid #d6e1f4;border-radius:20px;padding:24px;background:linear-gradient(125deg,#fff,#e8f2fd 70%,#e6f8f6);}
+.ft-guide-book {width:76px;height:76px;flex:none;display:grid;place-items:center;background:linear-gradient(145deg,#5267bb,#459cae);border-radius:22px;color:white;box-shadow:0 8px 18px #5267bb33;}
+.ft-guide-kicker {font-size:10px;letter-spacing:1.4px;font-weight:800;color:#49649e;}
+.ft-guide-intro h2 {font-size:clamp(21px,2.6vw,29px);line-height:1.3;color:#242b49;margin:7px 0;}
+.ft-guide-intro p,.ft-guide-card-head p,.ft-guide-privacy p,.ft-guide-faq details p {font-size:13px;line-height:1.7;color:#58677d;}
+.ft-guide-toolbar {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;}
+.ft-guide-toolbar h3,.ft-guide-status h3,.ft-guide-faq h3 {font-size:18px;color:#29344c;}
+.ft-guide-search {display:flex;align-items:center;gap:8px;border:1px solid #d5deed;border-radius:11px;background:white;padding:9px 12px;color:#60779b;}
+.ft-guide-search input {min-width:0;width:200px;border:none;background:transparent;color:#27354d;font:inherit;font-size:13px;outline:none;}
+.ft-guide-search:focus-within {outline:2px solid #6276c8;outline-offset:2px;}
+.ft-guide-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;}
+.ft-guide-card {--guide-accent:#405fa2;--guide-tint:#eef3ff;display:flex;flex-direction:column;gap:15px;padding:19px;border:1px solid #dce4f0;border-radius:18px;background:#fff;box-shadow:0 7px 22px #25365e08;transition:transform .22s,box-shadow .22s;}
+.ft-guide-card[data-topic="vehicles"],.ft-guide-card[data-topic="services"] {--guide-accent:#10765e;--guide-tint:#e7f8f0;}
+.ft-guide-card[data-topic="sales"] {--guide-accent:#95621d;--guide-tint:#fff2dc;}
+.ft-guide-card[data-topic="customers"],.ft-guide-card[data-topic="roadside"] {--guide-accent:#a44464;--guide-tint:#fff0f4;}
+.ft-guide-card[data-topic="map"],.ft-guide-card[data-topic="centers"] {--guide-accent:#18728e;--guide-tint:#e7f7fc;}
+.ft-guide-card[data-topic="documents"],.ft-guide-card[data-topic="notifications"] {--guide-accent:#7450a5;--guide-tint:#f3edfc;}
+.ft-guide-card:hover {transform:translateY(-3px);box-shadow:0 13px 30px #25365e13;}
+.ft-guide-card-head {display:flex;align-items:flex-start;gap:12px;}
+.ft-guide-icon {width:46px;height:46px;flex:none;display:grid;place-items:center;color:var(--guide-accent);background:var(--guide-tint);border-radius:13px;}
+.ft-guide-card h3 {font-size:16px;line-height:1.45;color:#27334e;margin-bottom:5px;}
+.ft-guide-card ol {display:flex;flex-direction:column;gap:10px;list-style:none;margin:0;padding:0;}
+.ft-guide-card li {display:flex;align-items:flex-start;gap:10px;}
+.ft-guide-card li>span {display:grid;place-items:center;flex:none;width:25px;height:25px;border-radius:8px;color:var(--guide-accent);background:var(--guide-tint);font-size:11px;font-weight:800;}
+.ft-guide-card li p {color:#46546c;font-size:12px;line-height:1.7;padding-top:2px;}
+.ft-guide-card button {display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:auto;min-height:42px;padding:10px 13px;color:var(--guide-accent);background:var(--guide-tint);border:1px solid transparent;border-radius:10px;font-size:12px;font-weight:750;cursor:pointer;}
+.ft-guide-card button:hover {border-color:var(--guide-accent);}
+.ft-guide button:focus-visible,.ft-guide summary:focus-visible {outline:2px solid #5268b4;outline-offset:3px;}
+.ft-guide-status,.ft-guide-faq {padding:21px;border:1px solid #dce4f0;border-radius:18px;background:#fff;}
+.ft-guide-status-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:16px;}
+.ft-guide-status-grid>div {border-radius:13px;background:#f2f6fd;padding:15px;}
+.ft-guide-status h4 {display:flex;align-items:center;gap:8px;color:#3c558b;font-size:14px;margin-bottom:13px;}
+.ft-guide-status ol {list-style:none;display:grid;gap:9px;padding:0;margin:0;}
+.ft-guide-status li {font-size:12px;color:#45546f;line-height:1.6;padding-left:12px;border-left:2px solid #8ea7d5;}
+.ft-guide-privacy {display:flex;align-items:flex-start;gap:12px;border:1px solid #bddedc;background:#eaf9f6;padding:18px;border-radius:14px;color:#187265;}
+.ft-guide-privacy>svg {flex:none;}
+.ft-guide-privacy strong {display:block;margin-bottom:5px;font-size:14px;}
+.ft-guide-faq details {border-top:1px solid #e2e8f3;padding:13px 0;}
+.ft-guide-faq h3 {margin-bottom:14px;}
+.ft-guide-faq summary {font-size:13px;font-weight:750;color:#34445f;cursor:pointer;}
+.ft-guide-faq details p {padding:10px 0 0;}
+.ft-guide-empty {text-align:center;color:#596880;padding:20px;}
+.ft-guide>.btn {align-self:flex-start;}
+@media(max-width:960px){.ft-themed-app .ft-parallax{inset:0;}}
+@media(max-width:720px){.ft-guide-grid,.ft-guide-status-grid{grid-template-columns:1fr;}.ft-guide-intro{padding:17px;gap:13px;}.ft-guide-book{width:54px;height:54px;border-radius:15px;}.ft-guide-book svg{width:27px;}.ft-guide-card{padding:15px;}.ft-guide-search{width:100%;}.ft-guide-search input{flex:1;width:100%;}}
+@media(max-width:640px){.ft-brand-logo--login{--ft-logo-width:116px;}}
+@media(pointer:coarse),(prefers-reduced-motion:reduce){.ft-parallax{display:none;}}
+@media(prefers-reduced-motion:reduce){.ft-brand-logo,.ft-brand-logo:hover{animation:none!important;}.ft-guide-card{transition:none;}.ft-guide-card:hover{transform:none;}}

@@ -317,6 +317,8 @@ const translations: Record<string,string> = {
   "Requesting permission…":"লোকেশনের অনুমতি চাওয়া হচ্ছে…",
   "Location captured on your device. It will be shared only if you submit this roadside request.":"আপনার ডিভাইসে লোকেশন পাওয়া গেছে। রোডসাইড অনুরোধ জমা দিলেই শুধু শেয়ার হবে।",
   "Location unavailable or permission denied. Please enter an address.":"লোকেশন পাওয়া যায়নি অথবা অনুমতি দেওয়া হয়নি। ঠিকানা লিখুন।",
+  'User Guide':'ব্যবহার নির্দেশিকা',
+  'Learn how to use your workspace, step by step.':'ধাপে ধাপে আপনার ওয়ার্কস্পেস ব্যবহার করতে শিখুন।',
 };
 
 export function translate(value:string,language:Language='en'):string {
