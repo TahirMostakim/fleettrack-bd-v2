@@ -120,7 +120,6 @@ const translations: Record<string,string> = {
   'Cars & SUVs':'কার ও এসইউভি','Two-wheelers':'দুই চাকার যানবাহন',
   'Three-wheelers':'তিন চাকার যানবাহন','Commercial fleet':'বাণিজ্যিক যানবাহন',
   'Passenger fleet':'যাত্রীবাহী যানবাহন',
-  'Vehicle inventory':'যানবাহনের তালিকা',
   'Vehicle registration':'যানবাহন নিবন্ধন',
   'Only vehicles belonging to your account are shown.':'শুধু আপনার অ্যাকাউন্টের যানবাহন দেখানো হচ্ছে।',
   'Records stored in PostgreSQL':'PostgreSQL ডেটাবেসে সংরক্ষিত তথ্য',
@@ -160,7 +159,9 @@ const translations: Record<string,string> = {
 
 export function translate(value:string,language:Language='en'):string {
   if(language==='en')return value;
-  const direct=translations[value];if(direct)return direct;
+  const match=value.match(/^(\\s*)(.*?)(\\s*)$/s);
+  const key=match?.[2]??value;
+  const direct=translations[key];if(direct)return (match?.[1]??'')+direct+(match?.[3]??'');
   // Dynamic labels use normalised tokens; never translate user-entered strings.
   const count=value.match(/^(\d+) (registered|vehicle|vehicles)$/);
   if(count)return count[1]+' '+(count[2]==='registered'?'নিবন্ধিত':'যানবাহন');
