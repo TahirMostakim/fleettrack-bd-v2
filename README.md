@@ -25,6 +25,13 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 
 These changes preserve the existing dashboard/sidebar look and the PostgreSQL-backed dealer/customer business logic. They are **not** the discarded 3D showroom redesign.
 
+## Demo fleet, map and appearance
+- Local demo seeding creates 18 identified vehicles across cars, motorcycles, CNG three-wheelers, trucks and buses. The default customer has the Corolla and a Honda CBR 150R. Other demo vehicles remain inventory for test-drive simulation; existing additional records are not reassigned.
+- Dealer sees every demo vehicle; customer receives only owned vehicles from the API. Yellow moving icons are synthetic repeatable demo trajectories, not live GPS telemetry or road-following routes. Production hides demo route identifiers. Actual owner phone check-ins remain separate.
+- The map uses ordinary HTTPS raster tiles and browser image rendering, so WebGL and the vector style provider are no longer required. Zoom, drag, category filter, marker details and pause are supported. If tiles fail, a clearly labeled coordinate grid and directory remain usable. Set VITE_MAP_TILE_URL for a suitable raster provider. Default OSM tiles are for modest interactive demo use; respect https://operations.osmfoundation.org/policies/tiles/ and use a suitable provider for larger deployment.
+- Light/dark preference is stored locally and available on the login screen and both workspaces.
+- Run npm run demo to apply the additive database migration and seed the fleet. For an already-running database, run npm run db:init and npm run db:seed before restarting.
+
 ## Dealer / customer workspace isolation
 - The sign-in request includes the selected role. The API checks the actual database role before issuing a session cookie. The frontend verifies the cookie with /api/me before opening a workspace.
 - Each authenticated account mounts a fresh workspace. Customer dashboard shows owned vehicles, appointments, documents and help; dealer-only pages and forms are unavailable to customers. Each authenticated API request checks the current database role and expected account.
