@@ -171,18 +171,19 @@ export function ThreeVehicleStage({category,color,compact=false}:StageProps) {
       return;
     }
     setUnsupported(false);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.8));
+    const mobile=window.innerWidth<700;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobile?1.25:1.8));
     renderer.outputColorSpace=THREE.SRGBColorSpace;
     renderer.toneMapping=THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure=1.5;
-    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.enabled=!mobile;
     renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     renderer.setSize(Math.max(1,element.clientWidth),Math.max(1,element.clientHeight),false);
     element.appendChild(renderer.domElement);
 
     const scene=new THREE.Scene();
     const camera=new THREE.PerspectiveCamera(34,1,.1,70);
-    camera.position.set(8.0,4.0,10.0);
+    camera.position.set(5.9,3.6,7.6);
     const controls=new OrbitControls(camera,renderer.domElement);
     controls.enablePan=false;
     controls.minDistance=6.1;controls.maxDistance=17;
@@ -256,7 +257,7 @@ export function ThreeVehicleStage({category,color,compact=false}:StageProps) {
     state.scene.remove(state.group);
     state.group.traverse(obj=>{if(obj instanceof THREE.Mesh){
       obj.geometry.dispose();
-      if(obj.material instanceof THREE.MeshPhysicalMaterial)obj.material.dispose();
+      if(obj.material instanceof THREE.MeshPhysicalMaterial&&obj.material!==GLASS)obj.material.dispose();
     }});
     const next=vehicle(category,color);
     state.scene.add(next);state.group=next;
