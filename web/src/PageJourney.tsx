@@ -32,7 +32,7 @@ export function PageJourney({page,data,dealer,onCreate,onNavigate}:Props) {
   const expiring=validDocs.filter(d=>d!=null&&d>=0&&d<=30).length;
   const vehicleSold=data.vehicles.filter(v=>v.status==='sold').length;
 
-  if(page==='sales')return <section className="ft-journey ft-journey--sales" aria-label="Sales workflow">
+  if(page==='sales'&&dealer)return <section className="ft-journey ft-journey--sales" aria-label="Sales workflow">
     <div className="ft-journey__intro"><span>{t("FROM SHOWROOM TO OWNER")}</span><strong>{t("Three steps to complete a sale")}</strong></div>
     <div className="ft-sales-steps">
       <button type="button" onClick={()=>onNavigate('vehicles')}><span className="ft-step-index">01</span><span className="ft-step-main"><strong>{data.vehicles.filter(v=>v.status==='in_stock').length} vehicles</strong><small>{t("Ready in stock")}</small></span><ArrowRight size={18}/></button>
@@ -41,7 +41,7 @@ export function PageJourney({page,data,dealer,onCreate,onNavigate}:Props) {
     </div>
   </section>;
 
-  if(page==='customers')return <section className="ft-journey ft-journey--customers" aria-label="Customer directory highlights">
+  if(page==='customers'&&dealer)return <section className="ft-journey ft-journey--customers" aria-label="Customer directory highlights">
     <div className="ft-journey__intro"><span>{t("YOUR CUSTOMER COMMUNITY")}</span><strong>{t("People behind the vehicles")}</strong></div>
     <div className="ft-customer-spotlight">
       <div className="ft-customer-count"><Users size={25}/><strong>{data.customers.length}</strong><span>{t("registered owners")}</span></div>
@@ -54,7 +54,7 @@ export function PageJourney({page,data,dealer,onCreate,onNavigate}:Props) {
   </section>;
 
   if(page==='bookings')return <section className="ft-journey ft-journey--bookings" aria-label="Service booking stages">
-    <div className="ft-journey__intro"><span>{t("YOUR WORKSHOP PIPELINE")}</span><strong>{t("From request to completed service")}</strong></div>
+    <div className="ft-journey__intro"><span>{t(dealer?"YOUR WORKSHOP PIPELINE":"MY SERVICE APPOINTMENTS")}</span><strong>{t("From request to completed service")}</strong></div>
     <div className="ft-booking-timeline">
       {[
         ['pending','Requested'],['confirmed','Confirmed'],['in_progress','In service'],['completed','Completed']
@@ -67,7 +67,7 @@ export function PageJourney({page,data,dealer,onCreate,onNavigate}:Props) {
   </section>;
 
   if(page==='roadside')return <section className="ft-journey ft-journey--roadside" aria-label="Roadside assistance status">
-    <div className="ft-journey__intro"><span>{t("EMERGENCY RESPONSE DESK")}</span><strong>{t("Every request. One clear status.")}</strong></div>
+    <div className="ft-journey__intro"><span>{t(dealer?"EMERGENCY RESPONSE DESK":"MY ROADSIDE HELP")}</span><strong>{t("Every request. One clear status.")}</strong></div>
     <div className="ft-roadside-status">
       <div><Clock3 size={23}/><strong>{data.requests.filter(r=>r.status==='pending').length}</strong><span>{t("Awaiting review")}</span></div>
       <div><LifeBuoy size={23}/><strong>{data.requests.filter(r=>!['pending','completed','cancelled'].includes(r.status)).length}</strong><span>{t("Active cases")}</span></div>
@@ -97,7 +97,7 @@ export function PageJourney({page,data,dealer,onCreate,onNavigate}:Props) {
   </section>;
 
   if(page==='documents')return <section className="ft-journey ft-journey--documents" aria-label="Document expiry summary">
-    <div className="ft-journey__intro"><span>{t("DOCUMENT CONTROL")}</span><strong>{t("Keep renewals in sight")}</strong></div>
+    <div className="ft-journey__intro"><span>{t(dealer?"DOCUMENT CONTROL":"MY DOCUMENTS")}</span><strong>{t("Keep renewals in sight")}</strong></div>
     <div className="ft-document-monitor">
       <div className="ft-doc-stat ft-doc-stat--red"><FileText size={23}/><strong>{expired}</strong><span>{t("Past due")}</span></div>
       <div className="ft-doc-stat ft-doc-stat--amber"><CalendarDays size={23}/><strong>{expiring}</strong><span>{t("Due within 30 days")}</span></div>
