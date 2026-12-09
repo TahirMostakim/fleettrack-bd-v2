@@ -21,6 +21,7 @@ export function MapPanel({centers,requests=[],checkins=[],vehicles=[],dealer}:{c
   const {t}=useLanguage();
   const [mode,setMode]=useState<'map'|'list'>('map');
   const [moving,setMoving]=useState(true);
+  const [playback,setPlayback]=useState(4);
   const [category,setCategory]=useState('all');
   const demo=vehicles.filter(v=>v.demo_route!=null);
   const tracked=demo.filter(v=>category==='all'||v.category===category);
@@ -80,9 +81,9 @@ export function MapPanel({centers,requests=[],checkins=[],vehicles=[],dealer}:{c
     {demo.length>0&&<div className="ft-demo-toolbar">
       <div><strong>{t(dealer?'Demo fleet tracking':'My demo vehicles')}</strong><small>{tracked.length} / {demo.length} · {t('Simulated GPS — not real vehicle locations')}</small></div>
       <label>{t('Vehicle type')} <select value={category} onChange={e=>setCategory(e.target.value)}><option value="all">{t('All')}</option>{['Car','Motorcycle','CNG','Truck','Bus'].map(c=><option key={c} value={c}>{t(c)}</option>)}</select></label>
-      <button type="button" className="btn muted" onClick={()=>setMoving(x=>!x)}>{t(moving?'Pause simulation':'Resume simulation')}</button>
+      <label>{t("Playback")} <select value={playback} onChange={e=>setPlayback(Number(e.target.value))}><option value={1}>1×</option><option value={4}>4× {t("Demo")}</option></select></label><button type="button" className="btn muted" onClick={()=>setMoving(x=>!x)}>{t(moving?'Pause simulation':'Resume simulation')}</button>
     </div>}
-    {mode==='map'&&<div className="ft-map-panel"><RasterFleetMap places={places} vehicles={tracked} focus={myPosition} moving={moving}/></div>}
+    {mode==='map'&&<div className="ft-map-panel"><RasterFleetMap places={places} vehicles={tracked} focus={myPosition} moving={moving} playback={playback}/></div>}
     {vehicles.some(v=>v.reported_missing)&&<div className="ft-missing-summary" role="status"><strong className="ft-missing-text">{t('Reported missing')}: {vehicles.filter(v=>v.reported_missing).length}</strong> · {vehicles.filter(v=>v.reported_missing).map(v=>v.make+' '+v.model).join(', ')}</div>}
     {demo.length>0&&<div className="ft-demo-legend"><span className="ft-demo-key"/>{t('Yellow vehicles: simulated GPS')} · {t('Blue: workshop')} · {t('Green: owner phone check-in')} · {t('Orange: roadside assistance')} · {t('Red pulse: reported missing')}</div>}
 
