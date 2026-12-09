@@ -11,4 +11,5 @@ import './page-themes.css';
 import './vehicle-picker.css';
 import './page-journey.css';
 import './motion-effects.css';
+import './showroom.css';
 createRoot(document.getElementById('root')!).render(<React.StrictMode><ScreenErrorBoundary><App/></ScreenErrorBoundary><PointerLightTrail/></React.StrictMode>);
