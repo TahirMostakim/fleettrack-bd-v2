@@ -1,4 +1,4 @@
-import {Children, lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode} from 'react';
+import {Children, cloneElement, isValidElement, lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode} from 'react';
 import {io, type Socket} from 'socket.io-client';
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowRight, Bell, CalendarDays, CarFront, Check,
@@ -55,7 +55,12 @@ function Field({name,label,type='text',required=false,placeholder='',defaultValu
   return <label className="field"><span>{t(label)}{required&&<b> *</b>}</span>{children||<input name={name} type={type} required={required} placeholder={t(placeholder)} defaultValue={defaultValue??''} min={min} step={step} readOnly={readOnly}/>}</label>;
 }
 function SelectField({name,label,children,required=false,defaultValue}:{name:string;label:string;children:ReactNode;required?:boolean;defaultValue?:string}){
-  return <Field name={name} label={label} required={required}><select name={name} defaultValue={defaultValue||''} required={required}>{children}</select></Field>;
+  const {t}=useLanguage();
+  const options=Children.map(children,child=>{
+    if(!isValidElement<{children?:ReactNode}>(child)||child.type!=='option')return child;
+    return cloneElement(child,{},Children.map(child.props.children,x=>typeof x==='string'?t(x):x));
+  });
+  return <Field name={name} label={label} required={required}><select name={name} defaultValue={defaultValue||''} required={required}>{options}</select></Field>;
 }
 const opt=(a:{id:string;label:string}[])=>(a.map(x=><option value={x.id} key={x.id}>{x.label}</option>));
 function Table({head,children}:{head:string[];children:ReactNode}){const {t}=useLanguage();return <div className="table-scroll"><table><thead><tr>{head.map(h=><th key={h}>{t(h)}</th>)}</tr></thead><tbody>{children}</tbody></table></div>}
