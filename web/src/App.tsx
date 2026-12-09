@@ -246,7 +246,7 @@ export default function App(){
          {data.notifications.length?data.notifications.map(n=><div className={'notice '+(!n.is_read?'new':'')} key={n.id}><div className="mini-icon"><Bell size={17}/></div><div className="row-grow"><strong>{n.title}</strong><p>{n.body}</p><small>{new Date(n.created_at).toLocaleString()}</small></div>{!n.is_read&&<Button variant="muted" onClick={()=>perform(()=>patch(`/notifications/${n.id}/read`,{}),'Notification marked read')}>Mark read</Button>}</div>):<Empty label="All caught up"/>}
        </Pane>}
        {page==='map'&&<Pane title="Service center locations" sub="Map data © OpenStreetMap contributors · Base map © OpenFreeMap; saved coordinates only">
-         <MapPanel centers={data.centers} requests={dealer?data.requests:[]}/><p className="disclaimer"><ShieldCheck size={15}/> No live vehicle GPS feed is connected. Locations represent actual saved service-center coordinates or customer-shared assistance pins.</p>
+         <MapPanel centers={data.centers} requests={data.requests}/><p className="disclaimer"><ShieldCheck size={15}/> No live vehicle GPS feed is connected. Locations represent actual saved service-center coordinates or customer-shared assistance pins.</p>
        </Pane>}
      </main>
      <footer className="foot"><span>FLEETTRACK BD · DEALERSHIP OPERATIONS</span><span>Internship implementation · PostgreSQL-backed prototype</span></footer>
