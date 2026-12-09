@@ -31,7 +31,7 @@ app.use('/api',(req,res,next)=>{
   if((fetchSite==='cross-site' && supplied!==origin) ||
     (process.env.NODE_ENV==='production' && supplied && supplied!==origin))
     return res.status(403).json({error:'Cross-site request rejected'});
-  if(!req.is('application/json'))return res.status(415).json({error:'JSON request required'});
+  if(!/^application\/json(?:\s*;|$)/i.test(req.get('content-type')||''))return res.status(415).json({error:'JSON request required'});
   next();
 });
 const io = new Server(http, { cors: { origin, credentials: true } });
