@@ -184,8 +184,8 @@ export default function App(){
    case 'consent':return perform(()=>patch(`/vehicles/${selected}/consent`,{consent:s('consent')==='true'}),'Owner GPS consent preference updated');
   }
  }
- function requestLocation(){if(!navigator.geolocation){setLocationFeedback('Browser location unavailable. Enter a road or landmark instead.');return;}
-  setLocationFeedback('Requesting permission…');navigator.geolocation.getCurrentPosition(p=>{setCoords({latitude:p.coords.latitude,longitude:p.coords.longitude});setLocationFeedback('Location shared for this request only.')},()=>setLocationFeedback('Location unavailable or permission denied. Please enter an address.'),{timeout:10000});
+ function requestLocation(){if(!navigator.geolocation){setLocationFeedback(t('Browser location unavailable. Enter a road or landmark instead.'));return;}
+  setLocationFeedback(t('Requesting permission…'));navigator.geolocation.getCurrentPosition(p=>{setCoords({latitude:p.coords.latitude,longitude:p.coords.longitude});setLocationFeedback(t('Location captured on your device. It will be shared only if you submit this roadside request.'))},()=>setLocationFeedback(t('Location unavailable or permission denied. Please enter an address.')),{timeout:10000});
  }
  if(checking)return <div className="boot">{t("Loading FleetTrack BD…")}</div>;
  if(!user)return <SignIn initialRole={loginRole} onLogin={setUser}/>;
