@@ -149,7 +149,20 @@ app.get('/api/overview',async(req,res)=>{
   const sales=user.role==='dealer' ? (await query('SELECT s.*,v.make,v.model,u.full_name AS customer_name FROM sales s JOIN vehicles v ON v.id=s.vehicle_id JOIN users u ON u.id=s.customer_id ORDER BY s.sold_at DESC')).rows : [];
   const customers=user.role==='dealer' ? (await query("SELECT id,full_name,email,phone FROM users WHERE role='customer' ORDER BY full_name")).rows : [];
   const notifications=(await query('SELECT * FROM notifications WHERE recipient_id=$1 ORDER BY created_at DESC LIMIT 80',[user.id])).rows;
-  res.json({vehicles,bookings,requests,services,documents,centers,packages,technicians,sales,customers,notifications});
+  // Aggregate complete financial history, not the 100-row service-history display.
+  // Each completed service is counted once; booking and roadside charge tables are not summed again.
+  const revenue=user.role==='dealer'?(await query(`
+    WITH ledger AS (
+      SELECT to_char(sold_at,'YYYY-MM') AS month, sale_price AS sale_total, 0::numeric AS service_total, 0::numeric AS roadside_total, 1 AS sale_count, 0 AS service_count FROM sales
+      UNION ALL
+      SELECT to_char(completed_on,'YYYY-MM'),0::numeric,
+        CASE WHEN roadside_request_id IS NULL THEN cost ELSE 0 END,
+        CASE WHEN roadside_request_id IS NOT NULL THEN cost ELSE 0 END,0,1 FROM service_records
+    )
+    SELECT month,SUM(sale_total) AS sale_total,SUM(service_total) AS service_total,SUM(roadside_total) AS roadside_total,
+      SUM(sale_count) AS sale_count,SUM(service_count) AS service_count FROM ledger GROUP BY month ORDER BY month DESC
+  `)).rows:[];
+  res.json({vehicles,bookings,requests,services,documents,centers,packages,technicians,sales,customers,notifications,revenue});
 });
 
 app.post('/api/customers',requireDealer,async(req,res)=>{
@@ -187,6 +200,12 @@ app.post('/api/vehicles/:id/sale',requireDealer,async(req,res)=>{
     await notice(data.customer_id,`sale:${req.params.id}`,'Vehicle linked to your account',`${rows[0].make} ${rows[0].model} was registered under your ownership.`,db);
     return sales[0];
   });broadcast([data.customer_id]);res.status(201).json(result);
+});
+app.patch('/api/vehicles/:id/registration',requireDealer,async(req,res)=>{
+  const {registration_number}=z.object({registration_number:z.string().trim().min(1).max(80)}).parse(req.body);
+  const {rows}=await query('UPDATE vehicles SET registration_number=$2 WHERE id=$1 RETURNING *',[req.params.id,registration_number]);
+  ensure(rows[0],404,'Vehicle not found');
+  broadcast(rows[0].customer_id?[rows[0].customer_id]:[]);res.json(rows[0]);
 });
 app.patch('/api/vehicles/:id/mileage',requireDealer,async(req,res)=>{
   const {mileage}=z.object({mileage:integer}).parse(req.body);

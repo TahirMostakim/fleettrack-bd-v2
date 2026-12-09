@@ -10,5 +10,6 @@ export interface ServiceRecord {id:string;vehicle_id:string;make:string;model:st
 export interface DocumentRecord {id:string;vehicle_id:string;make:string;model:string;document_type:string;reference_number:string;expires_on:string|null;notes:string;}
 export interface Sale {id:string;vehicle_id:string;customer_id:string;customer_name:string;make:string;model:string;invoice_number:string;sale_price:number;sold_at:string;delivered_at:string;}
 export interface Notice {id:string;event_key:string;title:string;body:string;is_read:boolean;created_at:string;}
-export interface Overview {packages:ServicePackage[];vehicles:Vehicle[];customers:Customer[];sales:Sale[];centers:Center[];technicians:Technician[];bookings:Booking[];requests:Roadside[];services:ServiceRecord[];documents:DocumentRecord[];notifications:Notice[];}
+export interface RevenueMonth {month:string;sale_total:number|string;service_total:number|string;roadside_total:number|string;sale_count:number|string;service_count:number|string;}
+export interface Overview {revenue?:RevenueMonth[];packages:ServicePackage[];vehicles:Vehicle[];customers:Customer[];sales:Sale[];centers:Center[];technicians:Technician[];bookings:Booking[];requests:Roadside[];services:ServiceRecord[];documents:DocumentRecord[];notifications:Notice[];}
 export interface ServicePackage {id:string;center_id:string;center_name:string;name:string;category:string;labour_cost:number;parts_estimate:number;}

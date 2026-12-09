@@ -319,6 +319,18 @@ const translations: Record<string,string> = {
   "Location unavailable or permission denied. Please enter an address.":"লোকেশন পাওয়া যায়নি অথবা অনুমতি দেওয়া হয়নি। ঠিকানা লিখুন।",
   'User Guide':'ব্যবহার নির্দেশিকা',
   'Learn how to use your workspace, step by step.':'ধাপে ধাপে আপনার ওয়ার্কস্পেস ব্যবহার করতে শিখুন।',
+  "Sold vehicles":"বিক্রি হওয়া যানবাহন",
+  "Earnings & revenue":"আয় ও রাজস্ব",
+  "Registration management":"রেজিস্ট্রেশন ব্যবস্থাপনা",
+  "Service management":"সার্ভিস ব্যবস্থাপনা",
+  "Review sold vehicles by category and buyer.":"ধরন ও ক্রেতা অনুযায়ী বিক্রি হওয়া যানবাহন দেখুন।",
+  "Recorded sales and completed service charges.":"রেকর্ডকৃত বিক্রয় ও সম্পন্ন সার্ভিস চার্জ।",
+  "Manage recorded registration numbers and documents.":"সংরক্ষিত রেজিস্ট্রেশন নম্বর ও কাগজপত্র পরিচালনা করুন।",
+  "Manage every after-sales service from one place.":"এক জায়গা থেকে সব বিক্রয়োত্তর সার্ভিস পরিচালনা করুন।",
+  "Update registration number":"রেজিস্ট্রেশন নম্বর আপডেট করুন",
+  "Registration number":"রেজিস্ট্রেশন নম্বর",
+  "Record only an actually issued registration number. This does not register a vehicle with BRTA.":"শুধু প্রকৃত ইস্যুকৃত রেজিস্ট্রেশন নম্বর লিখুন। এটি BRTA-তে যানবাহন নিবন্ধন করে না।",
+  "Registration number saved":"রেজিস্ট্রেশন নম্বর সংরক্ষিত হয়েছে",
 };
 
 export function translate(value:string,language:Language='en'):string {

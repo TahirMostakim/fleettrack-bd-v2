@@ -14,13 +14,14 @@ import {SidebarFleetBackdrop} from './SidebarFleetBackdrop';
 import {VehicleTypePicker, vehicleCategories, type VehicleCategory} from './VehicleTypePicker';
 import {PageJourney} from './PageJourney';
 import {UserGuide} from './UserGuide';
+import {DealerBusiness,DealerQuickView} from './DealerBusiness';
 import {AmbientParallax} from './AmbientParallax';
 import {LanguageSwitch,useLanguage} from './Language';
 import {api,post,patch,loadMe,loadOverview,base} from './api';
 import type {User,Overview,Vehicle,Booking,Roadside,Notice,Technician,Role} from './types';
 
-type Page='overview'|'vehicles'|'sales'|'customers'|'bookings'|'roadside'|'services'|'centers'|'documents'|'notifications'|'map'|'guide';
-type Dialog='documentUpdate'|'package'|'vehicle'|'sale'|'customer'|'booking'|'roadside'|'center'|'technician'|'service'|'document'|'mileage'|'dispatch'|'bookingUpdate'|'consent'|null;
+type Page='overview'|'vehicles'|'sales'|'customers'|'bookings'|'roadside'|'services'|'centers'|'documents'|'notifications'|'map'|'guide'|'sold'|'earnings'|'registration'|'serviceHub';
+type Dialog='registrationEdit'|'documentUpdate'|'package'|'vehicle'|'sale'|'customer'|'booking'|'roadside'|'center'|'technician'|'service'|'document'|'mileage'|'dispatch'|'bookingUpdate'|'consent'|null;
 const blank:Overview={packages:[],vehicles:[],sales:[],customers:[],bookings:[],requests:[],services:[],documents:[],centers:[],technicians:[],notifications:[]};
 const money=(n:number|null|undefined)=>`৳ ${Number(n??0).toLocaleString('en-BD')}`;
 const short=(s?:string|null)=>s?String(s).slice(0,10):'—';
@@ -59,8 +60,8 @@ function Field({name,label,type='text',required=false,placeholder='',defaultValu
 function SelectField({name,label,children,required=false,defaultValue}:{name:string;label:string;children:ReactNode;required?:boolean;defaultValue?:string}){
   const {t}=useLanguage();
   const options=Children.map(children,child=>{
-    if(!isValidElement<{children?:ReactNode}>(child)||child.type!=='option')return child;
-    return cloneElement(child,{},Children.map(child.props.children,x=>typeof x==='string'?t(x):x));
+    if(!isValidElement<{children?:ReactNode;value?:string|number}>(child)||child.type!=='option')return child;
+    return cloneElement(child,{value:child.props.value??(typeof child.props.children==='string'?child.props.children:undefined)},Children.map(child.props.children,x=>typeof x==='string'?t(x):x));
   });
   return <Field name={name} label={label} required={required}><select name={name} defaultValue={defaultValue||''} required={required}>{options}</select></Field>;
 }
@@ -144,14 +145,22 @@ export default function App(){
   documents: {icon:<FileText size={22}/>, description: 'Track insurance, registrations and document expiry.'},
   notifications: {icon:<Bell size={22}/>, description: 'Keep up with important account and service updates.'},
   map: {icon:<MapPin size={22}/>, description: 'Explore verified service center locations and shared assistance pins.'},
+  sold: {icon:<CarFront size={22}/>,description:'Review sold vehicles by category and buyer.'},
+  earnings:{icon:<Activity size={22}/>,description:'Recorded sales and completed service charges.'},
+  registration:{icon:<ClipboardList size={22}/>,description:'Manage recorded registration numbers and documents.'},
+  serviceHub:{icon:<Wrench size={22}/>,description:'Manage every after-sales service from one place.'},
   guide: {icon:<CircleHelp size={22}/>, description: 'Learn how to use your workspace, step by step.'}
  };
- const title:Record<Page,string>={overview:'Overview',vehicles:dealer?'Vehicle inventory':'My vehicles',sales:'Sales & handovers',customers:'Customers',bookings:'Service bookings',roadside:'Roadside assistance',services:'Service history',centers:'Service centers',documents:'Documents & expiry',notifications:'Notifications',map:'Service locations',guide:'User Guide'};
+ const title:Record<Page,string>={overview:'Overview',vehicles:dealer?'Vehicle inventory':'My vehicles',sales:'Sales & handovers',customers:'Customers',bookings:'Service bookings',roadside:'Roadside assistance',services:'Service history',centers:'Service centers',documents:'Documents & expiry',notifications:'Notifications',map:'Service locations',guide:'User Guide',sold:'Sold vehicles',earnings:'Earnings & revenue',registration:'Registration management',serviceHub:'Service management'};
  const pages:{key:Page;label:string;icon:ReactNode;flag?:number}[] = dealer?[
    {key:'overview',label:'Overview',icon:<LayoutDashboard size={18}/>},
    {key:'vehicles',label:'Vehicle inventory',icon:<CarFront size={18}/>},
    {key:'sales',label:'Sales & ownership',icon:<ClipboardList size={18}/>},
+   {key:'sold',label:'Sold vehicles',icon:<CheckCircle2 size={18}/>},
+   {key:'earnings',label:'Earnings & revenue',icon:<Activity size={18}/>},
+   {key:'registration',label:'Registration management',icon:<FileText size={18}/>},
    {key:'customers',label:'Customers',icon:<Users size={18}/>},
+   {key:'serviceHub',label:'Service management',icon:<Wrench size={18}/>},
    {key:'bookings',label:'Service bookings',icon:<CalendarDays size={18}/>,flag:pendingBookings},
    {key:'roadside',label:'Roadside dispatch',icon:<LifeBuoy size={18}/>,flag:pendingRequests},
    {key:'services',label:'Service history',icon:<Wrench size={18}/>},
@@ -185,6 +194,7 @@ export default function App(){
    case 'service':return perform(()=>post('/services',{vehicle_id:s('vehicle_id'),completed_on:s('completed_on'),mileage:n('mileage'),service_type:s('service_type'),center_id:s('center_id')||undefined,cost:n('cost')||0,notes:s('notes')}),'Service record saved');
    case 'document':return perform(()=>post('/documents',{vehicle_id:s('vehicle_id'),document_type:s('document_type'),reference_number:s('reference_number'),expires_on:s('expires_on')||null,notes:s('notes')}),'Document saved');
    case 'documentUpdate':return perform(()=>patch(`/documents/${selected}`,{reference_number:s('reference_number'),expires_on:s('expires_on')||null,notes:s('notes')}),'Document renewal saved');
+   case 'registrationEdit':return perform(()=>patch(`/vehicles/${selected}/registration`,{registration_number:s('registration_number')}),'Registration number saved');
    case 'mileage':return perform(()=>patch(`/vehicles/${selected}/mileage`,{mileage:n('mileage')}),'Odometer updated');
    case 'consent':return perform(()=>patch(`/vehicles/${selected}/consent`,{consent:s('consent')==='true'}),'Owner GPS consent preference updated');
   }
@@ -216,13 +226,15 @@ export default function App(){
            <h2 id="ft-page-banner-title">{t(title[page])}</h2><p>{t(pageVisuals[page].description)}</p></div>
          <span className="ft-page-banner__decoration" aria-hidden="true"><Sparkles size={34}/></span>
        </section>}
-       {page!=='overview'&&page!=='vehicles'&&page!=='guide'&&
+       {page!=='overview'&&page!=='vehicles'&&page!=='guide'&&page!=='sold'&&page!=='earnings'&&page!=='registration'&&page!=='serviceHub'&&
          <PageJourney page={page} data={data} dealer={dealer}
            onNavigate={destination=>navigate(destination)}
            onCreate={action=>open(action)}/>}
+       {dealer&&(page==='sold'||page==='earnings'||page==='registration'||page==='serviceHub')&&<DealerBusiness page={page} data={data} onNavigate={navigate} onRegistration={id=>open('registrationEdit',id)} onAddDocument={()=>open('document')} onSale={()=>open('sale')}/>}
        {page==='guide'&&<UserGuide dealer={dealer} onNavigate={destination=>{navigate(destination);window.scrollTo(0,0);}}/>}
        {page==='overview'&&<>
          <div className="page-intro dashboard-hero"><div className="hero-copy"><p className="eyebrow"><span className="glow-dot"/> {dealer?'DEALER COMMAND CENTER':'YOUR VEHICLE UNIVERSE'}</p><h2>{dealer?'Every mile, under control.':'Your journey. Beautifully managed.'}</h2><p>{dealer?'From showroom to service bay, your operations flow seamlessly.':'Everything your vehicle needs, all in one beautifully connected space.'}</p><div className="hero-chips"><span><ShieldCheck size={14}/>{t(" Verified records")}</span><span><Activity size={14}/>{t(" Service workflow")}</span></div></div><div className="hero-art" aria-hidden="true"><div className="hero-art-ring"/><div className="hero-art-core"><CarFront size={68} strokeWidth={1.2}/></div><span className="hero-art-chip top"><Wrench size={17}/></span><span className="hero-art-chip bottom"><MapPin size={17}/></span></div><div className="quick-actions">{dealer?<Button onClick={()=>open('vehicle')}><Plus size={16}/>{t(" Add vehicle")}</Button>:<Button variant="danger" onClick={()=>open('roadside')}><LifeBuoy size={16}/>{t(" Emergency help")}</Button>}</div></div>
+         {dealer&&<DealerQuickView data={data} onNavigate={navigate}/>}
          <div className="metrics">
            <div className="metric"><div className="metric-icon"><CarFront size={21}/></div><span>{dealer?'Total vehicles':'My vehicles'}</span><strong>{data.vehicles.length}</strong><small>{data.vehicles.filter(v=>v.status==='sold').length} sold</small></div>
            <div className="metric"><div className="metric-icon blue"><CalendarDays size={21}/></div><span>{t("Service bookings")}</span><strong>{data.bookings.length}</strong><small>{pendingBookings} pending</small></div>
@@ -314,7 +326,7 @@ export default function App(){
      <footer className="foot"><span>FLEETTRACK BD · {t(dealer?"Dealer workspace":"Owner workspace")}</span><span>{t("Internship implementation · PostgreSQL-backed prototype")}</span></footer>
    </div>
    {dialog&&<div className="dialog-mask" onMouseDown={()=>!busy&&setDialog(null)}><div className="dialog" onMouseDown={e=>e.stopPropagation()}>
-     <div className="dialog-top"><div><p className="eyebrow">FLEETTRACK BD</p><h2>{t(({package:'Add service pricing',vehicle:'Register vehicle',customer:'Create customer',sale:'Record vehicle sale',booking:'Book workshop service',bookingUpdate:'Update appointment',roadside:'Emergency roadside request',dispatch:'Manage roadside dispatch',center:'Add service center',technician:'Add technician',service:'Record completed servicing',document:'Record vehicle document',documentUpdate:'Renew / edit document',mileage:'Update odometer',consent:'Location sharing permission'} as Record<NonNullable<Dialog>,string>)[dialog])}</h2></div><button aria-label="Close" onClick={()=>setDialog(null)} disabled={busy}><X size={19}/></button></div>
+     <div className="dialog-top"><div><p className="eyebrow">FLEETTRACK BD</p><h2>{t(({registrationEdit:'Update registration number',package:'Add service pricing',vehicle:'Register vehicle',customer:'Create customer',sale:'Record vehicle sale',booking:'Book workshop service',bookingUpdate:'Update appointment',roadside:'Emergency roadside request',dispatch:'Manage roadside dispatch',center:'Add service center',technician:'Add technician',service:'Record completed servicing',document:'Record vehicle document',documentUpdate:'Renew / edit document',mileage:'Update odometer',consent:'Location sharing permission'} as Record<NonNullable<Dialog>,string>)[dialog])}</h2></div><button aria-label="Close" onClick={()=>setDialog(null)} disabled={busy}><X size={19}/></button></div>
      <form onSubmit={submitForm} className="dialog-form">
        {dialog==='customer'&&<><Field name="full_name" label="Customer name" required/><Field name="email" label="Email" type="email" required/><Field name="phone" label="Phone" required/><Field name="password" label="Temporary login password (10+ characters)" type="password" required/></>}
        {dialog==='vehicle'&&(!vehicleCategory?
@@ -366,6 +378,7 @@ export default function App(){
        {dialog==='service'&&<><SelectField name="vehicle_id" label="Vehicle" required><option value="">{t("Select vehicle")}</option>{vehicleOptions}</SelectField><Field name="completed_on" label="Completed date" type="date" required defaultValue={now}/><Field name="mileage" label="Current mileage (km)" type="number" required min={0}/><SelectField name="service_type" label="Service type" required>{['Regular servicing','Brake inspection','Oil & filter replacement','Battery service','Diagnostics','Vehicle cleaning','Roadside repair'].map(x=><option key={x}>{x}</option>)}</SelectField><SelectField name="center_id" label="Service center"><option value="">{t("Not specified")}</option>{centerOptions}</SelectField><Field name="cost" label="Total charge (BDT)" type="number" min={0} required defaultValue={0}/><Field name="notes" label="Service notes"/></>}
        {dialog==='document'&&<><SelectField name="vehicle_id" label="Vehicle" required><option value="">{t("Select vehicle")}</option>{vehicleOptions}</SelectField><SelectField name="document_type" label="Document type" required>{['Registration record','Tax token','Insurance','Fitness certificate','Route permit','Warranty','Ownership copy'].map(x=><option key={x}>{x}</option>)}</SelectField><Field name="reference_number" label="Document/reference number"/><Field name="expires_on" label="Expiry date (if applicable)" type="date"/><Field name="notes" label="Record notes"/><p className="form-note">{t("Dealer-recorded information. No government verification is performed.")}</p></>}
        {dialog==='documentUpdate'&&selectedDocument&&<><p className="form-note">{selectedDocument.document_type} · {selectedDocument.make} {selectedDocument.model}</p><Field name="reference_number" label="Reference number" defaultValue={selectedDocument.reference_number}/><Field name="expires_on" label="New expiry date" type="date" defaultValue={short(selectedDocument.expires_on)==='—'?'':short(selectedDocument.expires_on)}/><Field name="notes" label="Notes" defaultValue={selectedDocument.notes}/></>}
+       {dialog==='registrationEdit'&&dealer&&selectedVehicle&&<><p className="form-note">{selectedVehicle.make} {selectedVehicle.model} · {selectedVehicle.chassis_number}</p><Field name="registration_number" label="Registration number" required defaultValue={selectedVehicle.registration_number}/><p className="form-note">{t('Record only an actually issued registration number. This does not register a vehicle with BRTA.')}</p></>}
        {dialog==='mileage'&&selectedVehicle&&<><p className="form-note">{selectedVehicle.make} {selectedVehicle.model}</p><Field name="mileage" label="Current odometer (km)" type="number" min={selectedVehicle.mileage} required defaultValue={selectedVehicle.mileage}/></>}
        {dialog==='consent'&&selectedVehicle&&<><p className="form-note">{selectedVehicle.make} {selectedVehicle.model}. Dealer location access requires your explicit authorization. No GPS provider is currently connected.</p><SelectField name="consent" label="Permit dealer access to connected GPS reports" defaultValue={String(selectedVehicle.gps_consent)}><option value="false">{t("Do not permit")}</option><option value="true">{t("Permit access")}</option></SelectField></>}
        {error&&<div className="form-error">{error}</div>}
