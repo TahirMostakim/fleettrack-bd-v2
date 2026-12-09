@@ -25,6 +25,14 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 
 These changes preserve the existing dashboard/sidebar look and the PostgreSQL-backed dealer/customer business logic. They are **not** the discarded 3D showroom redesign.
 
+## Roadside teams, messaging and spare parts
+- Roadside acceptance is separate from team assignment. The team field appears only in assignment or active dispatch stages; four demo mobile teams are seeded separately from ten workshop mechanics. A mobile team can be assigned only if its vehicle capabilities match and it is available.
+- Demo seeding adds six sales to three fictional buyer accounts, producing eight sold and ten in-stock vehicles on a fresh demo database. The default customer retains two owned vehicles. Existing sales and real customer assignments are not overwritten by the additional sale seed.
+- Messages: persistent customer/dealership chat, Socket.IO change events and reconnect polling. Dealer sees customer conversations; customers can access only their own conversation.
+- Parts: 20 fictional sample listings, ten categories, original category illustrations, model/part-number fitment notes, stock and pricing management, delivery address and telephone, order and preorder handling. Generic category art is not an actual product photograph. All prices are illustrative.
+- Available stock is reserved when an order is requested; preorders reserve stock when confirmed after restocking. Cancellation releases reservations. Dealers manually record confirmation, dispatch and delivery. Payment and courier integration are not included; actual fitment and delivery fees must be confirmed.
+- Run npm run demo to apply schema changes and seed the extra records.
+
 ## Workshop management and tracking improvements
 - Service bookings now serve as digital job cards. A dealer may check in a pre-booked vehicle or create a walk-in job for a vehicle already linked to a customer.
 - Record actual intake mileage, customer concerns, workshop, assigned mechanic, progress, quality check and final charge. Confirmed → In Progress → Completed (finished), with cancellation available. A completed job creates service history once, updates maintenance reminders and releases the mechanic.
