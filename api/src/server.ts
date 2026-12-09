@@ -10,7 +10,7 @@ import { Server } from 'socket.io';
 import { z, ZodError } from 'zod';
 import type { PoolClient } from 'pg';
 import { pool, query } from './db.js';
-import { bookingTransitions, nextService, roadsideTransitions, serviceFlag, validTransition } from './rules.js';
+import { bookingTransitions, nextService, roadsideTransitions, serviceFlag, validTransition, bangladeshDate, canShareCheckin } from './rules.js';
 
 const app = express();
 const http = createServer(app);
@@ -22,11 +22,23 @@ app.use(helmet());
 app.use(cors({ origin, credentials: true }));
 app.use(express.json({ limit: '64kb' }));
 app.use(cookieParser());
+// Cookie-authenticated mutations require JSON and reject cross-site browser requests.
+// Same-origin Codespaces/Vite proxy requests remain supported.
+app.use('/api',(req,res,next)=>{
+  if(['GET','HEAD','OPTIONS'].includes(req.method))return next();
+  const supplied=req.get('origin');
+  const fetchSite=req.get('sec-fetch-site');
+  if((fetchSite==='cross-site' && supplied!==origin) ||
+    (process.env.NODE_ENV==='production' && supplied && supplied!==origin))
+    return res.status(403).json({error:'Cross-site request rejected'});
+  if(!req.is('application/json'))return res.status(415).json({error:'JSON request required'});
+  next();
+});
 const io = new Server(http, { cors: { origin, credentials: true } });
 
 type Identity = { id: string; role: 'dealer' | 'customer'; full_name: string };
 type AuthRequest = Request & { identity?: Identity };
-const today = () => new Date().toISOString().slice(0,10);
+const today = bangladeshDate;
 const inputText = (min = 1) => z.string().trim().min(min);
 const idText = z.string().uuid();
 const category = z.enum(['Car','Motorcycle','CNG','Truck','Bus']);
@@ -137,6 +149,11 @@ app.get('/api/overview',async(req,res)=>{
   const scope=user.role==='dealer'?[]:[user.id];
   const condition=user.role==='dealer'?'':' WHERE customer_id=$1';
   const vehicles=(await query(`SELECT * FROM vehicles${condition} ORDER BY created_at DESC`,scope)).rows;
+  const checkins=(await query(`SELECT c.vehicle_id,c.latitude,c.longitude,c.accuracy_m,c.shared_at,v.make,v.model
+    FROM vehicle_checkins c JOIN vehicles v ON v.id=c.vehicle_id
+    WHERE v.gps_consent=true AND v.customer_id=c.owner_id
+      AND c.shared_at>now()-interval '24 hours' ${user.role==='dealer'?'':'AND c.owner_id=$1'}
+    ORDER BY c.shared_at DESC`,scope)).rows;
   const bookings=(await query(`SELECT b.*,v.make,v.model,c.name AS center_name FROM service_bookings b JOIN vehicles v ON b.vehicle_id=v.id JOIN service_centers c ON c.id=b.center_id ${user.role==='dealer'?'':'WHERE b.customer_id=$1'} ORDER BY b.created_at DESC`,scope)).rows;
   const requests=(await query(`SELECT r.*,v.make,v.model,t.name AS technician_name,t.phone AS technician_phone FROM roadside_requests r JOIN vehicles v ON v.id=r.vehicle_id LEFT JOIN technicians t ON t.id=r.technician_id ${user.role==='dealer'?'':'WHERE r.customer_id=$1'} ORDER BY r.created_at DESC`,scope)).rows;
   const services=(await query(`SELECT s.*,v.make,v.model FROM service_records s JOIN vehicles v ON v.id=s.vehicle_id ${user.role==='dealer'?'':'WHERE v.customer_id=$1'} ORDER BY s.completed_on DESC LIMIT 100`,scope)).rows;
@@ -162,7 +179,7 @@ app.get('/api/overview',async(req,res)=>{
     SELECT month,SUM(sale_total) AS sale_total,SUM(service_total) AS service_total,SUM(roadside_total) AS roadside_total,
       SUM(sale_count) AS sale_count,SUM(service_count) AS service_count FROM ledger GROUP BY month ORDER BY month DESC
   `)).rows:[];
-  res.json({vehicles,bookings,requests,services,documents,centers,packages,technicians,sales,customers,notifications,revenue});
+  res.json({vehicles,bookings,requests,services,documents,centers,packages,technicians,sales,customers,notifications,revenue,checkins});
 });
 
 app.post('/api/customers',requireDealer,async(req,res)=>{
@@ -222,9 +239,40 @@ app.patch('/api/vehicles/:id/missing',async(req,res)=>{
 });
 app.patch('/api/vehicles/:id/consent',async(req,res)=>{
   const user=getId(req as AuthRequest);const data=z.object({consent:z.boolean()}).parse(req.body);
-  const v=await vehicleAccess(req.params.id,user);ensure(v.customer_id===user.id,403,'Only owner can manage consent');
-  const {rows}=await query('UPDATE vehicles SET gps_consent=$2 WHERE id=$1 RETURNING id,gps_consent',[v.id,data.consent]);
-  broadcast([user.id]);res.json(rows[0]);
+  const id=idText.parse(req.params.id);
+  const result=await transaction(async db=>{
+    const v=(await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE',[id])).rows[0];
+    ensure(v,404,'Vehicle not found');
+    ensure(user.role==='customer'&&v.customer_id===user.id,403,'Only owner can manage consent');
+    const row=(await db.query('UPDATE vehicles SET gps_consent=$2 WHERE id=$1 RETURNING id,gps_consent',[id,data.consent])).rows[0];
+    if(!data.consent)await db.query('DELETE FROM vehicle_checkins WHERE vehicle_id=$1',[id]);
+    return row;
+  });
+  broadcast([user.id]);res.json(result);
+});
+app.post('/api/vehicles/:id/checkin',async(req,res)=>{
+  const user=getId(req as AuthRequest);
+  const id=idText.parse(req.params.id);
+  const data=z.object({latitude:z.number().finite().min(-90).max(90),
+    longitude:z.number().finite().min(-180).max(180),accuracy_m:z.number().finite().min(0).max(100000)}).parse(req.body);
+  const row=await transaction(async db=>{
+    const v=(await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE',[id])).rows[0];
+    ensure(v,404,'Vehicle not found');
+    ensure(canShareCheckin(user,v),403,'Owner location sharing permission required');
+    return (await db.query(`INSERT INTO vehicle_checkins(vehicle_id,owner_id,latitude,longitude,accuracy_m)
+      VALUES($1,$2,$3,$4,$5) ON CONFLICT(vehicle_id) DO UPDATE SET owner_id=EXCLUDED.owner_id,
+      latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,accuracy_m=EXCLUDED.accuracy_m,shared_at=now()
+      RETURNING vehicle_id,shared_at`,[id,user.id,data.latitude,data.longitude,data.accuracy_m])).rows[0];
+  });
+  broadcast([user.id]);res.status(201).json(row);
+});
+app.delete('/api/vehicles/:id/checkin',async(req,res)=>{
+  const user=getId(req as AuthRequest);
+  const id=idText.parse(req.params.id);
+  const v=await vehicleAccess(id,user);
+  ensure(user.role==='customer'&&v.customer_id===user.id,403,'Only owner can remove check-in');
+  await query('DELETE FROM vehicle_checkins WHERE vehicle_id=$1 AND owner_id=$2',[id,user.id]);
+  broadcast([user.id]);res.json({ok:true});
 });
 app.post('/api/centers',requireDealer,async(req,res)=>{
   const data=z.object({name:inputText(),address:inputText(),phone:inputText(),opening_hours:z.string().default(''),
@@ -431,4 +479,19 @@ app.use((err:unknown,_req:Request,res:Response,_next:NextFunction)=>{
   if(status===500)console.error(e);
   res.status(status).json({error:status===500?'Unexpected server error':e.message});
 });
+// Generate deduplicated reminders even when no dashboard is open.
+let reminderRunning=false;
+async function runScheduledMaintenance(){
+  if(reminderRunning)return;
+  reminderRunning=true;
+  try{
+    await query("DELETE FROM vehicle_checkins WHERE shared_at<=now()-interval '24 hours'");
+    const dealer=(await query("SELECT id,full_name,role FROM users WHERE role='dealer' LIMIT 1")).rows[0];
+    if(dealer)await syncReminders(dealer as Identity);
+  }catch(error){console.error('Scheduled maintenance failed:',error);}
+  finally{reminderRunning=false;}
+}
+const reminderTimer=setInterval(()=>void runScheduledMaintenance(),15*60*1000);
+reminderTimer.unref();
+void runScheduledMaintenance();
 http.listen(port,()=>console.log(`FleetTrack API running on http://localhost:${port}`));
