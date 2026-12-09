@@ -1,0 +1,99 @@
+/* Each business area gets its own content pattern; numbers always come from saved data. */
+.ft-journey {
+  --j-main:var(--ft-page-primary,#6357d5);
+  --j-soft:var(--ft-page-soft,#efeaff);
+  position:relative;isolation:isolate;overflow:hidden;
+  padding:20px 24px;margin:0 0 23px;border-radius:20px;
+  border:1px solid var(--ft-page-outline,#dcdcf1);
+  background:linear-gradient(125deg,#fff,var(--j-soft));
+  box-shadow:0 8px 24px color-mix(in srgb,var(--j-main) 9%,transparent);
+}
+.ft-journey__intro {display:flex;flex-wrap:wrap;align-items:center;gap:8px 15px;margin-bottom:17px;}
+.ft-journey__intro span {font-size:10px;font-weight:850;letter-spacing:1.4px;color:var(--j-main);}
+.ft-journey__intro strong {color:#27304b;font-size:15px;letter-spacing:-.3px;}
+.ft-journey button {font:inherit;cursor:pointer;}
+.ft-journey button:focus-visible {outline:3px solid var(--j-main);outline-offset:3px;}
+/* Sales — a directional handover ribbon */
+.ft-sales-steps {display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+.ft-sales-steps button {display:flex;align-items:center;gap:13px;padding:15px;border-radius:13px;border:1px solid #ecd6b1;background:#fffcf7;text-align:left;color:#95601d;transition:transform .25s,background .25s,box-shadow .25s;}
+.ft-sales-steps button:hover {transform:translateY(-3px);background:#fff6e6;box-shadow:0 8px 20px #ae7d321f;}
+.ft-step-index {display:grid;place-items:center;width:41px;height:41px;flex:none;border-radius:12px;background:linear-gradient(140deg,#d59040,#f4bf73);color:#fff;font-size:15px;font-weight:850;}
+.ft-step-main {display:flex;flex-direction:column;gap:5px;flex:1;min-width:0;}
+.ft-step-main strong {color:#3f3544;font-size:13px;line-height:1.25;}
+.ft-step-main small {font-size:11px;color:#8e7560;}
+/* Customers — people, not table rows */
+.ft-customer-spotlight {display:grid;grid-template-columns:160px 160px 1fr;gap:12px;}
+.ft-customer-count {display:flex;flex-direction:column;gap:6px;background:#fff8fb;border:1px solid #f3d3e4;border-radius:15px;padding:15px;color:#b14d82;}
+.ft-customer-count strong {font-size:27px;line-height:1;color:#332843;}
+.ft-customer-count span {font-size:11px;color:#876b7b;}
+.ft-customer-avatars {display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:12px;border:1px solid #efdae9;border-radius:15px;background:#fffafc;}
+.ft-customer-preview {display:flex;gap:9px;align-items:center;min-width:118px;}
+.ft-customer-preview>span {display:grid;place-items:center;width:37px;height:37px;flex:none;background:linear-gradient(140deg,#b65388,#ef97c0);color:#fff;border-radius:13px;font-size:16px;font-weight:850;}
+.ft-customer-preview>div {display:flex;flex-direction:column;gap:4px;}
+.ft-customer-preview strong {font-size:11px;color:#373146;}
+.ft-customer-preview small {font-size:10px;color:#8b7585;}
+.ft-customer-avatars p {font-size:12px;color:#8b7585;line-height:1.6;}
+/* Bookings — actual workflow timeline */
+.ft-booking-timeline {display:flex;align-items:stretch;gap:9px;flex-wrap:wrap;}
+.ft-booking-step {position:relative;display:flex;align-items:center;flex:1;min-width:120px;gap:10px;padding:12px;border-radius:13px;border:1px solid #d3e0fa;background:#f8fbff;}
+.ft-booking-step__track {display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:#e2eaff;color:#396bc3;font-weight:850;font-size:12px;}
+.ft-booking-step strong {font-size:21px;color:#273a69;}
+.ft-booking-step small {font-size:11px;color:#60739b;}
+.ft-booking-step:last-of-type .ft-booking-step__track {background:#dff5e9;color:#278b6f;}
+/* Roadside — urgent case strip */
+.ft-roadside-status {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+.ft-roadside-status>div {display:grid;grid-template-columns:33px 1fr;align-items:center;column-gap:8px;background:#fff8f7;border:1px solid #f1d3cd;border-radius:14px;padding:14px;color:#c26057;}
+.ft-roadside-status>div>strong {color:#813c4d;font-size:25px;}
+.ft-roadside-status>div>span {grid-column:2;font-size:11px;color:#90616e;}
+/* Service — service booklet */
+.ft-service-summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:11px;align-items:stretch;}
+.ft-service-summary>div {display:flex;flex-direction:column;gap:7px;background:#f7fcf9;border:1px solid #cdebd9;border-radius:14px;padding:15px;color:#348b66;}
+.ft-service-summary>div>span {font-size:10px;color:#607c70;}
+.ft-service-summary>div>strong {font-size:17px;line-height:1.3;color:#285947;}
+.ft-service-summary button {align-self:center;border:0;border-radius:12px;padding:13px 16px;background:#16876d;color:white;display:flex;align-items:center;gap:8px;font-weight:800;}
+/* Centers — explore workshop network */
+.ft-center-network {display:flex;align-items:center;gap:13px;flex-wrap:wrap;}
+.ft-center-network__badge {display:flex;align-items:center;gap:9px;padding:12px 15px;background:#fff;border:1px solid #bce6f0;border-radius:12px;color:#1883a4;}
+.ft-center-network__badge strong {font-size:23px;color:#2c5065;}
+.ft-center-network__badge span {font-size:11px;color:#608398;}
+.ft-center-network p {font-size:12px;color:#648294;line-height:1.55;flex:1;min-width:180px;}
+.ft-center-network button {display:flex;align-items:center;gap:8px;border:1px solid #8ccedc;border-radius:11px;padding:13px 14px;background:#eaf8fd;color:#167c98;font-weight:800;font-size:12px;}
+/* Documents — renewal monitor */
+.ft-document-monitor {display:flex;align-items:stretch;flex-wrap:wrap;gap:11px;}
+.ft-doc-stat {display:flex;align-items:center;gap:10px;flex:1;min-width:130px;padding:13px;border-radius:13px;background:#fff;border:1px solid #dcd1f2;color:#7955b4;}
+.ft-doc-stat strong {font-size:25px;color:#3d345a;}
+.ft-doc-stat span {font-size:11px;color:#716685;}
+.ft-doc-stat--red {color:#ba4b61;border-color:#f3ccd0;background:#fff8f8;}
+.ft-doc-stat--amber {color:#ba782c;border-color:#f4dbb9;background:#fffcf7;}
+.ft-journey-action {display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 14px;border:1px solid var(--ft-page-outline,#ddd);border-radius:12px;background:var(--ft-page-soft,#fff);color:var(--j-main);font-size:12px;font-weight:850;white-space:nowrap;transition:transform .25s,box-shadow .25s;}
+.ft-journey-action:hover,.ft-center-network button:hover {transform:translateY(-2px);box-shadow:0 5px 12px color-mix(in srgb,var(--j-main) 16%,transparent);}
+/* Notifications — unread bubbles */
+.ft-notice-summary {display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.ft-notice-bubble,.ft-notice-total {display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #eecdf1;border-radius:99px;padding:10px 17px;color:#ab59b5;}
+.ft-notice-bubble strong,.ft-notice-total strong {font-size:23px;color:#54395d;}
+.ft-notice-bubble span,.ft-notice-total span {font-size:11px;color:#8e7097;}
+.ft-notice-summary p {flex:1;min-width:210px;color:#846e89;font-size:12px;line-height:1.6;}
+/* Map — summary above live basemap */
+.ft-location-overview {display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.ft-location-overview>div {display:flex;align-items:center;gap:8px;padding:13px 15px;background:#f9fdff;border:1px solid #c9e6f4;border-radius:12px;color:#2683b0;}
+.ft-location-overview>div strong {font-size:23px;color:#245879;}
+.ft-location-overview>div span {font-size:11px;color:#60849d;}
+.ft-location-overview>p {display:flex;align-items:center;gap:8px;color:#5c778f;font-size:12px;line-height:1.6;margin-left:auto;}
+@media(max-width:1150px){
+  .ft-sales-steps {grid-template-columns:1fr 1fr 1fr;}
+  .ft-customer-spotlight {grid-template-columns:repeat(2, minmax(0,1fr));}
+  .ft-customer-avatars {grid-column:1/-1;}
+  .ft-service-summary {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .ft-service-summary button {grid-column:1/-1;justify-content:center;}
+}
+@media(max-width:700px){
+  .ft-journey {padding:14px;border-radius:15px;}
+  .ft-sales-steps {grid-template-columns:1fr;}
+  .ft-customer-spotlight {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .ft-booking-step {min-width:43%;flex:1;}
+  .ft-roadside-status {grid-template-columns:1fr;}
+  .ft-service-summary {grid-template-columns:1fr;}
+  .ft-service-summary button {grid-column:1;}
+  .ft-document-monitor .ft-journey-action {width:100%;}
+}
+@media(prefers-reduced-motion:reduce){.ft-journey button {transition:none!important;}}
