@@ -551,7 +551,7 @@ app.patch('/api/parts/:id',requireDealer,async(req,res)=>{
 });
 app.post('/api/part-orders',async(req,res)=>{
  const user=getId(req as AuthRequest);ensure(user.role==='customer',403,'Customer orders only');
- const d=z.object({part_id:idText,quantity:z.number().int().min(1).max(100),delivery_address:z.string().trim().min(8).max(500),contact_phone:z.string().trim().regex(/^\\+?[0-9 ()-]{7,24}$/),fitment_note:z.string().trim().min(3).max(400),allow_preorder:z.boolean().default(false)}).parse(req.body);
+ const d=z.object({part_id:idText,quantity:z.number().int().min(1).max(100),delivery_address:z.string().trim().min(8).max(500),contact_phone:z.string().trim().regex(/^[+]?\d[0-9 ()-]{6,23}$/)-]{7,24}$/),fitment_note:z.string().trim().min(3).max(400),allow_preorder:z.boolean().default(false)}).parse(req.body);
  const row=await transaction(async db=>{
   const p=(await db.query('SELECT * FROM spare_parts WHERE id=$1 FOR UPDATE',[d.part_id])).rows[0];ensure(p&&p.active,404,'Part unavailable');
   const available=p.stock>=d.quantity;ensure(available||d.allow_preorder,409,'Insufficient stock. Select preorder to continue.');
