@@ -6,7 +6,7 @@ const translations: Record<string,string> = {
   'Welcome to your vehicle portal':'আপনার যানবাহন পোর্টালে স্বাগতম',
   'Your vehicles, appointments, documents and roadside support in one place.':'আপনার যানবাহন, অ্যাপয়েন্টমেন্ট, কাগজপত্র ও জরুরি সহায়তা এক জায়গায়।',
   'Registered to your account':'আপনার অ্যাকাউন্টে নিবন্ধিত',
-  'My appointments':'আমার অ্যাপয়েন্টমেন্ট','Open bookings':'চলমান বুকিং',
+  'My appointments':'আমার অ্যাপয়েন্টমেন্ট',
   'Active requests':'চলমান অনুরোধ','View my vehicles':'আমার যানবাহন দেখুন',
   'No vehicles linked to your account':'আপনার অ্যাকাউন্টে যানবাহন যুক্ত নেই',
   'Contact your dealership to link your purchased vehicle.':'কেনা যানবাহন যুক্ত করতে ডিলারের সঙ্গে যোগাযোগ করুন।',
