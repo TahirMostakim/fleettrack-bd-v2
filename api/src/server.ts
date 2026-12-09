@@ -166,6 +166,7 @@ app.get('/api/overview',async(req,res)=>{
   const scope=user.role==='dealer'?[]:[user.id];
   const condition=user.role==='dealer'?'':' WHERE customer_id=$1';
   const vehicles=(await query(`SELECT * FROM vehicles${condition} ORDER BY created_at DESC`,scope)).rows;
+  if(process.env.NODE_ENV==='production')for(const v of vehicles)v.demo_route=null;
   const checkins=(await query(`SELECT c.vehicle_id,c.latitude,c.longitude,c.accuracy_m,c.shared_at,v.make,v.model
     FROM vehicle_checkins c JOIN vehicles v ON v.id=c.vehicle_id
     WHERE v.gps_consent=true AND v.customer_id=c.owner_id
