@@ -1,6 +1,6 @@
 export type Role='dealer'|'customer';
 export interface User { id:string;full_name:string;role:Role; }
-export interface Vehicle {id:string; make:string;model:string;category:string;year:number|null;registration_number:string|null;chassis_number:string;engine_number:string;mileage:number;status:'in_stock'|'sold'; customer_id:string|null;service_interval_km:number|null;service_interval_months:number|null;next_service_date:string|null;next_service_mileage:number|null; last_service_date:string|null;last_cleaned_at:string|null;gps_device_id:string|null;gps_consent:boolean;reported_missing:boolean;}
+export interface Vehicle {demo_route?:number|null;id:string; make:string;model:string;category:string;year:number|null;registration_number:string|null;chassis_number:string;engine_number:string;mileage:number;status:'in_stock'|'sold'; customer_id:string|null;service_interval_km:number|null;service_interval_months:number|null;next_service_date:string|null;next_service_mileage:number|null; last_service_date:string|null;last_cleaned_at:string|null;gps_device_id:string|null;gps_consent:boolean;reported_missing:boolean;}
 export interface Customer {id:string;full_name:string;email:string;phone:string;}
 export interface Center {id:string;name:string;address:string;phone:string;opening_hours:string;latitude:number|null;longitude:number|null;}
 export interface Technician {id:string;name:string;phone:string;center_id:string;center_name:string;categories:string[];enabled:boolean;busy:boolean;}
