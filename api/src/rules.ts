@@ -36,3 +36,10 @@ export function serviceFlag(v: {
   if (v.next_service_mileage != null && v.next_service_mileage - v.mileage <= 500) return 'upcoming';
   return 'ok';
 }
+
+export function bangladeshDate(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Dhaka',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+}
+export function canShareCheckin(user: {id:string;role:string}, vehicle: {customer_id:string|null;gps_consent:boolean}) {
+  return user.role==='customer' && vehicle.customer_id===user.id && vehicle.gps_consent===true;
+}
