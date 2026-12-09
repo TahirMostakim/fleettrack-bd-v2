@@ -1,0 +1,143 @@
+/* Vehicle-first visual browsing and category → detail wizard.
+   True category selection is linked to the existing PostgreSQL-backed form. */
+.ft-vehicle-picker {
+  --vehicle-a:#2567b6;
+  --vehicle-b:#74c4e9;
+  position:relative;
+  border-radius:24px;
+  border:1px solid #d7dff0;
+  padding:clamp(18px,2.2vw,28px);
+  margin-bottom:22px;
+  background:radial-gradient(circle at 96% 5%,#cfe6ff80,transparent 36%),linear-gradient(140deg,#ffffff,#f5f9ff);
+  box-shadow:0 10px 35px #2737630a;
+}
+.ft-vehicle-picker__heading {
+  display:flex;justify-content:space-between;align-items:start;gap:18px;margin-bottom:22px;
+}
+.ft-vehicle-picker__eyebrow {display:block;color:#257a9a;letter-spacing:1.6px;font-size:10px;font-weight:850;margin-bottom:9px;}
+.ft-vehicle-picker__heading h3 {font-size:clamp(20px,2.2vw,26px);letter-spacing:-.8px;color:#252b49;}
+.ft-vehicle-picker__heading p {font-size:12px;line-height:1.6;color:#66728a;margin-top:6px;max-width:620px;}
+.ft-vehicle-picker__total {white-space:nowrap;font-size:11px;font-weight:750;color:#315c81;border:1px solid #cbdeef;background:#eaf6fc;border-radius:99px;padding:10px 15px;}
+.ft-vehicle-types {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;}
+.ft-vehicle-type {
+  --vehicle-a:#2364bf;--vehicle-b:#48bbdd;--vehicle-ink:#285d9b;
+  position:relative;isolation:isolate;display:flex;flex-direction:column;
+  aspect-ratio:0.91;min-width:0;text-align:left;
+  padding:16px;border:1px solid color-mix(in srgb,var(--vehicle-a) 25%,#e4edfa);
+  border-radius:21px;overflow:hidden;
+  background:radial-gradient(circle at 72% 21%,color-mix(in srgb,var(--vehicle-b) 26%,transparent),transparent 54%),
+    linear-gradient(157deg,#ffffff,color-mix(in srgb,var(--vehicle-a) 8%,white));
+  color:#28314a;box-shadow:0 9px 20px #2a3d5c0f,inset 0 1px #fff;
+  transition:transform .32s cubic-bezier(.2,.8,.2,1),box-shadow .32s,border-color .32s,background .32s;
+}
+.ft-vehicle-type[data-vehicle-type="Motorcycle"] {--vehicle-a:#8951cb;--vehicle-b:#cea9f2;--vehicle-ink:#7445a6;}
+.ft-vehicle-type[data-vehicle-type="CNG"] {--vehicle-a:#008574;--vehicle-b:#79dcc0;--vehicle-ink:#08715e;}
+.ft-vehicle-type[data-vehicle-type="Truck"] {--vehicle-a:#d07235;--vehicle-b:#f5c677;--vehicle-ink:#945226;}
+.ft-vehicle-type[data-vehicle-type="Bus"] {--vehicle-a:#d05072;--vehicle-b:#f2a4bb;--vehicle-ink:#ad4663;}
+.ft-vehicle-type::before {
+  content:"";position:absolute;pointer-events:none;
+  inset:-45% auto -45% -80%;width:42%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);
+  transform:skew(-18deg) translateX(0);
+  transition:transform .7s ease;z-index:3;
+}
+.ft-vehicle-type::after {
+  content:"";position:absolute;pointer-events:none;inset:auto -55px 43px auto;
+  width:170px;height:170px;border:1px solid color-mix(in srgb,var(--vehicle-a) 19%,transparent);border-radius:50%;
+  box-shadow:0 0 0 25px color-mix(in srgb,var(--vehicle-b) 8%,transparent),0 0 0 54px color-mix(in srgb,var(--vehicle-b) 5%,transparent);
+  z-index:0;
+}
+.ft-vehicle-type:hover,.ft-vehicle-type--active {
+  transform:translateY(-7px) rotate(-.5deg);
+  border-color:color-mix(in srgb,var(--vehicle-a) 53%,white);
+  box-shadow:0 18px 35px color-mix(in srgb,var(--vehicle-a) 19%,transparent),inset 0 1px #fff;
+}
+.ft-vehicle-type:hover::before,.ft-vehicle-type--active::before {transform:skew(-18deg) translateX(660%);}
+.ft-vehicle-type:focus-visible {outline:3px solid var(--vehicle-a);outline-offset:3px;}
+.ft-vehicle-type__top {display:flex;justify-content:space-between;align-items:center;z-index:2;width:100%;}
+.ft-vehicle-type__symbol {
+  display:grid;place-items:center;width:35px;height:35px;border-radius:11px;
+  color:var(--vehicle-a);background:#ffffffd9;border:1px solid color-mix(in srgb,var(--vehicle-a) 20%,white);
+  box-shadow:0 5px 13px color-mix(in srgb,var(--vehicle-a) 10%,transparent);
+}
+.ft-vehicle-type__number {color:color-mix(in srgb,var(--vehicle-a) 68%,white);font-size:11px;font-weight:850;letter-spacing:.8px;}
+.ft-vehicle-type__illustration {
+  display:grid;place-items:center;position:relative;z-index:2;
+  align-self:center;flex:1;
+  width:100%;min-height:74px;line-height:1;
+  font-size:clamp(53px,5.4vw,79px);
+  filter:drop-shadow(0 13px 12px color-mix(in srgb,var(--vehicle-a) 25%,transparent));
+  transform:translateY(4px) rotate(-3deg);
+  transition:transform .37s cubic-bezier(.2,.9,.2,1),filter .37s;
+  animation:ftVehicleIdle 5s ease-in-out infinite;
+}
+.ft-vehicle-type:hover .ft-vehicle-type__illustration {animation-play-state:paused;transform:translateY(-7px) scale(1.13) rotate(1deg);filter:drop-shadow(0 19px 13px color-mix(in srgb,var(--vehicle-a) 30%,transparent));}
+.ft-vehicle-type__copy {display:flex;flex-direction:column;gap:4px;z-index:2;}
+.ft-vehicle-type__copy strong {font-size:clamp(16px,1.6vw,19px);color:#273049;font-weight:850;letter-spacing:-.45px;}
+.ft-vehicle-type__copy small {font-size:11px;color:#637085;font-weight:560;}
+.ft-vehicle-type__footer {display:flex;justify-content:space-between;align-items:center;gap:8px;z-index:2;border-top:1px solid color-mix(in srgb,var(--vehicle-a) 17%,white);padding-top:12px;margin-top:14px;color:var(--vehicle-ink);font-size:10px;font-weight:800;}
+.ft-vehicle-type__arrow {display:grid;place-items:center;width:25px;height:25px;border-radius:9px;color:#fff;background:linear-gradient(135deg,var(--vehicle-a),var(--vehicle-b));box-shadow:0 5px 10px color-mix(in srgb,var(--vehicle-a) 20%,transparent);transition:transform .24s;}
+.ft-vehicle-type:hover .ft-vehicle-type__arrow {transform:translateX(3px) rotate(-8deg);}
+@keyframes ftVehicleIdle {0%,100%{transform:translateY(4px) rotate(-3deg);}50%{transform:translateY(-3px) rotate(1deg);}}
+/* Filter row stays separate from registration: choosing a category tile always starts registration for dealers. */
+.ft-vehicle-filter {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 17px;}
+.ft-vehicle-filter__label {font-size:11px;font-weight:850;color:#58627a;margin-right:7px;}
+.ft-vehicle-filter button {
+  border:1px solid #d4dceb;background:#fff;color:#526078;min-height:33px;
+  padding:8px 13px;font-size:11px;font-weight:750;border-radius:99px;
+  transition:background .25s,border-color .25s,color .25s;
+}
+.ft-vehicle-filter button:hover {border-color:#3395b7;color:#20788d;}
+.ft-vehicle-filter button[aria-pressed="true"] {color:#fff;background:#147d95;border-color:#147d95;box-shadow:0 4px 12px #147d9533;}
+/* Vehicle registration starts with category choices, then category-specific details. */
+.ft-vehicle-wizard-head {
+  display:flex;gap:14px;align-items:center;justify-content:space-between;
+  background:linear-gradient(120deg,#f1f7ff,#f1f3ff 60%,#eafbfa);
+  border:1px solid #d8e6fa;padding:13px 15px;border-radius:13px;margin-bottom:11px;
+}
+.ft-vehicle-wizard-head__icon {display:grid;place-items:center;width:47px;height:47px;flex:none;border-radius:14px;background:#fff;color:#24749e;box-shadow:0 4px 12px #253a6220;font-size:27px;}
+.ft-vehicle-wizard-head__text {display:flex;flex-direction:column;gap:4px;min-width:0;flex:1;}
+.ft-vehicle-wizard-head__text strong {color:#26334d;font-size:15px;}
+.ft-vehicle-wizard-head__text span {font-size:11px;line-height:1.5;color:#66738b;}
+.ft-vehicle-wizard-head button {padding:7px 11px;border:1px solid #d0d7ec;background:#fff;border-radius:8px;color:#435c82;font-weight:750;font-size:11px;white-space:nowrap;}
+.ft-vehicle-form-group {
+  font-size:10px;font-weight:850;letter-spacing:1.4px;text-transform:uppercase;color:#4b73a3;
+  padding-top:3px;border-bottom:1px solid #e4e8f1;padding-bottom:8px;
+}
+.ft-vehicle-wizard-intro {font-size:13px;color:#586a82;line-height:1.55;margin-bottom:6px;}
+.ft-vehicle-picker--compact {padding:0;margin:0;border:0;background:transparent;box-shadow:none;border-radius:0;}
+.ft-vehicle-picker--compact .ft-vehicle-types {grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+.ft-vehicle-picker--compact .ft-vehicle-type {aspect-ratio:1.05;padding:12px;border-radius:15px;}
+.ft-vehicle-picker--compact .ft-vehicle-type__illustration {font-size:44px;min-height:47px;}
+.ft-vehicle-picker--compact .ft-vehicle-type__symbol {width:28px;height:28px;}
+.ft-vehicle-picker--compact .ft-vehicle-type__symbol svg {width:16px;height:16px;}
+.ft-vehicle-picker--compact .ft-vehicle-type__copy strong {font-size:14px;}
+.ft-vehicle-picker--compact .ft-vehicle-type__copy small {font-size:10px;}
+.ft-vehicle-picker--compact .ft-vehicle-type__footer {margin-top:7px;padding-top:7px;}
+@media(max-width:1220px){
+  .ft-vehicle-types {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .ft-vehicle-type {aspect-ratio:1.2;}
+}
+@media(max-width:820px){
+  .ft-vehicle-types {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .ft-vehicle-type {aspect-ratio:1.12;}
+  .ft-vehicle-picker--compact .ft-vehicle-types {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-width:460px){
+  .ft-vehicle-picker {padding:13px;border-radius:18px;}
+  .ft-vehicle-picker__heading {display:block;margin-bottom:15px;}
+  .ft-vehicle-picker__total {display:inline-flex;margin-top:10px;}
+  .ft-vehicle-types {gap:10px;}
+  .ft-vehicle-type {padding:11px;border-radius:16px;aspect-ratio:.94;}
+  .ft-vehicle-type__illustration {font-size:52px;min-height:60px;}
+  .ft-vehicle-type__copy strong {font-size:15px;}
+  .ft-vehicle-type__copy small {font-size:10px;}
+  .ft-vehicle-type__footer {padding-top:8px;margin-top:9px;}
+  .ft-vehicle-picker--compact .ft-vehicle-type__copy small {display:none;}
+  .ft-vehicle-wizard-head {flex-wrap:wrap;}
+  .ft-vehicle-wizard-head button {margin-left:auto;}
+}
+@media(prefers-reduced-motion:reduce){
+  .ft-vehicle-type__illustration {animation:none!important;}
+  .ft-vehicle-type,.ft-vehicle-type::before,.ft-vehicle-type__illustration,.ft-vehicle-type__arrow {transition:none!important;}
+}
