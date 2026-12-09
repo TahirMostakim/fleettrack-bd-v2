@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState,type PointerEvent} from 'react';
-import {CarFront,Bike,Truck,BusFront,MapPin,Plus,Minus,LocateFixed} from 'lucide-react';
+import {MapPin,Plus,Minus,LocateFixed} from 'lucide-react';
 import type {Vehicle} from './types';
 import {useLanguage} from './Language';
 export type Coordinates={lat:number;lng:number};
@@ -17,13 +17,24 @@ export function demoPosition(route:number,time:number):Coordinates & {heading:nu
  const a=.0022+route%3*.00055,b=.0015+route%4*.00025;
  return {lat:23.748+row*.023+Math.sin(phase)*a,lng:90.367+col*.014+Math.cos(phase)*b,heading:Math.atan2(-Math.sin(phase)*b,Math.cos(phase)*a)*180/Math.PI};
 }
-function VehicleIcon({category}:{category:string}){switch(category){case 'Motorcycle':return <Bike size={19}/>;case 'Truck':return <Truck size={19}/>;case 'Bus':return <BusFront size={19}/>;case 'CNG':return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 16V9l3-5h8l3 5v7M5 10h14M4 16h16M9 5v5M15 5v5"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>;default:return <CarFront size={19}/>;}}
+function VehicleIcon({category,heading}:{category:string;heading:number}){
+ const narrow=category==='Motorcycle',long=category==='Truck'||category==='Bus',cng=category==='CNG';
+ const width=narrow?9:long?16:cng?14:15;
+ const length=long?31:narrow?26:25;
+ const x=(32-width)/2,y=(36-length)/2;
+ return <svg width="32" height="36" viewBox="0 0 32 36" aria-hidden="true" style={{transform:'rotate('+heading+'deg)',filter:'drop-shadow(0 2px 2px #0006)'}}>
+  {narrow?<><rect x="13" y="2" width="6" height="32" rx="3" fill="#232833"/><rect x="12" y="9" width="8" height="17" rx="3" fill="#ffd33d" stroke="#242733"/><path d="M10 9h12" stroke="#242733" strokeWidth="2"/><rect x="14" y="15" width="4" height="8" rx="2" fill="#242733"/></>:
+  <><rect x={x-1.5} y={y+4} width="4" height="6" rx="1" fill="#222733"/><rect x={x+width-2.5} y={y+4} width="4" height="6" rx="1" fill="#222733"/><rect x={x-1.5} y={y+length-9} width="4" height="6" rx="1" fill="#222733"/><rect x={x+width-2.5} y={y+length-9} width="4" height="6" rx="1" fill="#222733"/><rect x={x} y={y} width={width} height={length} rx={cng?5:3.5} fill="#ffd33d" stroke="#252833" strokeWidth="1.2"/><rect x={x+2} y={y+4} width={width-4} height={long?5:6} rx="1.5" fill="#263449"/>
+  {category==='Truck'?<rect x={x+1.5} y={y+12} width={width-3} height={length-14} rx="1.5" fill="#e6aa25" stroke="#67551d"/>:<><rect x={x+2} y={y+length-9} width={width-4} height="5" rx="1.5" fill="#344355"/><path d={'M'+(x+2)+' '+(y+12)+'h'+(width-4)} stroke="#e6aa25" strokeWidth="1.3"/></>}
+  </>}
+ </svg>
+}
 export function RasterFleetMap({places,vehicles,focus,moving}:{places:Place[];vehicles:Vehicle[];focus:Coordinates|null;moving:boolean}){
  const {t}=useLanguage();const root=useRef<HTMLDivElement>(null);
  const [size,setSize]=useState({w:800,h:440});
  const [center,setCenter]=useState<Coordinates>(DHAKA);const [zoom,setZoom]=useState(12);
  const [time,setTime]=useState(Date.now());const [selected,setSelected]=useState<string|null>(null);
- const [failed,setFailed]=useState<Record<string,boolean>>({});const [loaded,setLoaded]=useState<Record<string,boolean>>({});const [retry,setRetry]=useState(0);
+ const [failed,setFailed]=useState<Record<string,boolean>>({});const [loaded,setLoaded]=useState<Record<string,boolean>>({});const [retry,setRetry]=useState(0);const [timedOut,setTimedOut]=useState(false);
  const drag=useRef<{x:number;y:number;center:Coordinates}|null>(null);
  const demo=useMemo(()=>vehicles.filter(v=>v.demo_route!=null),[vehicles]);
  useEffect(()=>{if(!root.current)return;const el=root.current;const update=()=>setSize({w:el.clientWidth,h:el.clientHeight});const observer=new ResizeObserver(update);observer.observe(el);update();return()=>observer.disconnect()},[]);
@@ -39,16 +50,17 @@ export function RasterFleetMap({places,vehicles,focus,moving}:{places:Place[];ve
  function down(e:PointerEvent<HTMLDivElement>){if(e.button!==0||(e.target as HTMLElement).closest('button,a'))return;drag.current={x:e.clientX,y:e.clientY,center};e.currentTarget.setPointerCapture(e.pointerId)}
  function move(e:PointerEvent<HTMLDivElement>){if(!drag.current)return;const q=project(drag.current.center,zoom);setCenter(unproject(q.x-(e.clientX-drag.current.x),q.y-(e.clientY-drag.current.y),zoom))}
  const allFailed=tiles.length>0&&tiles.every(t=>failed[t.key]);const anyLoaded=tiles.some(t=>loaded[t.key]);
+ useEffect(()=>{setTimedOut(false);const timeout=window.setTimeout(()=>setTimedOut(true),12000);return()=>window.clearTimeout(timeout)},[zoom,retry,Math.floor(p.x/SIZE),Math.floor(p.y/SIZE)]);
  const demoPoints=demo.map(v=>({...v,...demoPosition(v.demo_route!,time)}));
- const chosen=demoPoints.find(v=>v.id===selected);const place=places.find(v=>v.id===selected);
+ const chosen=demoPoints.find(v=>'demo:'+v.id===selected);const place=places.find(v=>v.kind+':'+v.id===selected);
  const reset=()=>{setCenter(DHAKA);setZoom(12);setSelected(null)};
  return <div ref={root} className="ft-map-raster" aria-label={t('Interactive map')} onPointerDown={down} onPointerMove={move} onPointerUp={()=>drag.current=null} onPointerCancel={()=>drag.current=null} onLostPointerCapture={()=>drag.current=null}>
   <div className="ft-map-tiles" aria-hidden="true">{tiles.map(tile=><img key={tile.key+':'+retry} src={tile.src} alt="" draggable={false} referrerPolicy="strict-origin-when-cross-origin" width={256} height={256} style={{left:tile.x-left,top:tile.y-top,visibility:failed[tile.key]?'hidden':'visible'}} onLoad={()=>setLoaded(s=>({...s,[tile.key]:true}))} onError={()=>setFailed(s=>({...s,[tile.key]:true}))}/>)}</div>
   <div className="ft-map-zoom"><button type="button" aria-label="Zoom in" onClick={()=>setZoom(z=>clamp(z+1,5,19))}><Plus size={18}/></button><button type="button" aria-label="Zoom out" onClick={()=>setZoom(z=>clamp(z-1,5,19))}><Minus size={18}/></button><button type="button" aria-label="Reset map to Dhaka" onClick={reset}><LocateFixed size={18}/></button></div>
-  {places.map(p=><button type="button" key={p.kind+p.id} className={'ft-map-marker saved '+p.kind} style={screen(p)} title={p.title} aria-label={p.title} onClick={()=>setSelected(p.id)}><MapPin size={18}/></button>)}
+  {places.map(p=><button type="button" key={p.kind+p.id} className={'ft-map-marker saved '+p.kind} style={screen(p)} title={p.title} aria-label={p.title} onClick={()=>setSelected(p.kind+':'+p.id)}><MapPin size={18}/></button>)}
   {focus&&<span className="ft-map-device-dot" style={screen(focus)} title={t('Your location')}/>}
-  {demoPoints.map(v=><button type="button" key={v.id} className={'ft-map-marker demo '+(selected===v.id?'selected':'')} style={screen(v)} title={v.make+' '+v.model+' — '+t('Simulated GPS')} aria-label={v.make+' '+v.model+' — '+t('Simulated GPS')} onClick={()=>setSelected(v.id)}><VehicleIcon category={v.category}/></button>)}
-  {(!anyLoaded||allFailed)&&<div className="ft-map-raster-note" role="status">{allFailed?t('Map tiles unavailable — coordinate grid only'):t('Loading map tiles…')} {allFailed&&<button type="button" onClick={()=>{setFailed({});setLoaded({});setRetry(n=>n+1)}}>{t('Retry')}</button>}</div>}
+  {demoPoints.map(v=><button type="button" key={v.id} className={'ft-map-marker demo '+(selected==='demo:'+v.id?'selected':'')} style={screen(v)} title={v.make+' '+v.model+' — '+t('Simulated GPS')} aria-label={v.make+' '+v.model+' — '+t('Simulated GPS')} onClick={()=>setSelected('demo:'+v.id)}><VehicleIcon category={v.category} heading={v.heading}/></button>)}
+  {(!anyLoaded||allFailed)&&<div className="ft-map-raster-note" role="status">{(allFailed||timedOut)?t('Map tiles unavailable — coordinate grid only'):t('Loading map tiles…')} {(allFailed||timedOut)&&<button type="button" onClick={()=>{setFailed({});setLoaded({});setRetry(n=>n+1)}}>{t('Retry')}</button>}</div>}
   {(chosen||place)&&<div className="ft-map-selection"><button type="button" className="ft-map-close" aria-label="Close" onClick={()=>setSelected(null)}>×</button>{chosen?<><strong>{chosen.make} {chosen.model}</strong><small>{chosen.category} · {t('Simulated GPS')}</small><span>{chosen.lat.toFixed(5)}, {chosen.lng.toFixed(5)}</span></>:place&&<><strong>{place.title}</strong><small>{place.subtitle}</small><a target="_blank" rel="noopener noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(place.lat+','+place.lng)}>{t('Open in Google Maps')}</a></>}</div>}
   <div className="ft-map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">Report a map issue</a></div>
  </div>
