@@ -19,7 +19,7 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 
 - **Vehicle cards:** Car, Motorcycle, CNG, Truck and Bus category cards now use content-driven height so the count and bottom navigation button remain visible on smaller screens.
 - **Maps that degrade gracefully:** The interactive OpenFreeMap/MapLibre map remains available, but if map tiles fail (including some Codespaces environments), the **saved location directory still works**. Workshops and customer-shared roadside pins link to **Google Maps / Directions** without needing an embedded Google API key.
-- **Owner device location (opt-in):** Owners can explicitly ask the browser for their present location; that local view does **not** grant the dealer continuous vehicle tracking. Roadside request coordinates are sent only when a user explicitly submits the request.
+- **Owner device location (opt-in):** Owners can explicitly ask the browser for their present location; that local view does **not** grant the dealer continuous vehicle tracking. Roadside request coordinates are sent only when a user explicitly submits the request; the separate phone check-in workflow also requires explicit consent.
 - **Language:** Persistent **EN / বাংলা** switch on the login screen and inside both account workspaces. Key navigation, main forms, major workflow panels and statuses are translated; some free-form text or secondary notification content may still be English.
 - **Audit:** See [Requirements & UX audit](docs/REQUIREMENTS_UX_AUDIT_2026-12-09.md) for the verified code features, incomplete integrations and remaining user/device testing.
 
@@ -102,14 +102,14 @@ This is a separate project. **Do not copy `node_modules`, `package-lock.json`, o
 5. **Roadside:** owner submits a location/address and problem → dealer accepts → assigns compatible available technician → confirms ETA → on the way → arrived → completed. Unique PostgreSQL index prevents simultaneous double assignment.
 6. **Notifications:** stored in PostgreSQL; authenticated Socket.IO events trigger view refresh for customer and dealer.
 7. **Documents:** dealer enters expiry records; reminders are generated from actual dates; no fake government verification.
-8. **Maps and recovery reporting:** dealer-owned service-center map and customer-shared roadside locations; vehicle owners/dealers can flag a vehicle as missing. **Not live vehicle tracking or an automatic police report.**
+8. **Maps and recovery reporting:** dealer-owned service-center map, customer-shared roadside locations and time-limited owner phone check-ins; vehicle owners/dealers can flag a vehicle as missing. **Not live vehicle tracking or an automatic police report.**
 
 ## Boundaries and honest limitations
 
 - Actual stolen-car tracking needs a physical GPS device, cellular connection, tracker provider API, and owner permission. This version does **not** invent coordinates or show fake live movement.
 - Emergency requests and statuses are handled digitally. Submitting one does not dispatch a physical team automatically.
 - SMS/WhatsApp/email, payments, government verification, push notifications and a general-purpose AI assistant are **not** connected.
-- This is an **internship MVP**, not an audited production service. Before commercial deployment, add HTTPS, CSRF protections and deployment hardening, password resets, background reminder scheduler, structured audit logs, production monitoring and backups.
+- This is an **internship MVP**, not an audited production service. Before commercial deployment, add HTTPS, CSRF protections and deployment hardening, password resets, durable scheduling for server downtime, structured audit logs, production monitoring and backups.
 - Local Docker credentials in `docker-compose.yml` are **development-only**, not for production.
 
 ## Code organization
