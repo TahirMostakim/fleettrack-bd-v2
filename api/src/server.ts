@@ -395,6 +395,19 @@ app.use((err:unknown,_req:Request,res:Response,_next:NextFunction)=>{
   if(e.code==='23505')return res.status(409).json({error:'This record already exists or conflicts with an active assignment.'});
   if(e.code==='23503')return res.status(400).json({error:'A referenced customer, vehicle or service center was not found.'});
   if(e.code==='23514')return res.status(400).json({error:'The data violates a required business rule.'});
+  // PostgreSQL errors should not masquerade as an invalid email/password.
+  if(['ECONNREFUSED','ETIMEDOUT','ENOTFOUND','57P03'].includes(String(e.code||''))) {
+    console.error('Database connection error:',e);
+    return res.status(503).json({error:'Database unavailable. Start PostgreSQL and run npm run demo in the project root.'});
+  }
+  if(e.code==='42P01') {
+    console.error('Database table missing:',e);
+    return res.status(503).json({error:'Database tables are missing. Initialize them with npm run db:init, then npm run db:seed.'});
+  }
+  if(e.code==='28P01') {
+    console.error('Database authentication error:',e);
+    return res.status(503).json({error:'Database credentials do not match your PostgreSQL setup. Check api/.env.'});
+  }
   const status=e.status||500;
   if(status===500)console.error(e);
   res.status(status).json({error:status===500?'Unexpected server error':e.message});
