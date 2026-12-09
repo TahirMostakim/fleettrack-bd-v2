@@ -151,3 +151,13 @@ CREATE TABLE IF NOT EXISTS notifications (
   UNIQUE(recipient_id,event_key)
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_id, created_at DESC);
+
+-- Latest owner-shared phone location only; no journey history.
+CREATE TABLE IF NOT EXISTS vehicle_checkins (
+  vehicle_id uuid PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+  owner_id uuid NOT NULL REFERENCES users(id),
+  latitude double precision NOT NULL CHECK(latitude BETWEEN -90 AND 90),
+  longitude double precision NOT NULL CHECK(longitude BETWEEN -180 AND 180),
+  accuracy_m double precision NOT NULL CHECK(accuracy_m >= 0 AND accuracy_m <= 100000),
+  shared_at timestamptz NOT NULL DEFAULT now()
+);
