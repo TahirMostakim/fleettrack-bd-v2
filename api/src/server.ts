@@ -343,10 +343,11 @@ app.patch('/api/bookings/:id',requireDealer,async(req,res)=>{
     const current=(await db.query('SELECT * FROM service_bookings WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];ensure(current,404,'Booking not found');
     ensure(validTransition(bookingTransitions,current.status,data.status),409,'Invalid booking status transition');
     ensure(!['completed','cancelled'].includes(current.status),409,'Closed workshop jobs cannot be changed');
-    const technician=data.technician_id===undefined?current.technician_id:data.technician_id;
+    const technician=['completed','cancelled'].includes(data.status)?current.technician_id:data.technician_id===undefined?current.technician_id:data.technician_id;
     const checkedIn=current.checked_in_at||data.check_in===true;
     const quality=data.quality_checked??current.quality_checked;
     const v=(await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE',[current.vehicle_id])).rows[0];
+    if(data.status==='completed')ensure(current.status==='in_progress',409,'Start work before completing it');
     if(data.check_in&&!current.checked_in_at){
       ensure(data.intake_mileage!==undefined&&data.intake_mileage>=v.mileage,400,'Enter the actual intake odometer (not less than current)');
       ensure(['confirmed','in_progress'].includes(data.status),400,'Confirm booking before check-in');
@@ -360,8 +361,8 @@ app.patch('/api/bookings/:id',requireDealer,async(req,res)=>{
         UNION ALL SELECT id FROM roadside_requests WHERE technician_id=$1 AND status NOT IN ('completed','cancelled')`,[technician,current.id])).rows[0];
       ensure(!busy,409,'Mechanic already assigned to another job');
     }
-    if(data.status==='in_progress'&&current.status!=='in_progress')ensure(checkedIn&&technician,400,'Check in and assign a mechanic before starting work');
-    if(data.status==='completed')ensure(quality,400,'Confirm the final quality check before completing');
+    if(data.status==='in_progress')ensure(checkedIn&&technician,400,'Check in and assign a mechanic before starting work');
+    if(data.status==='completed'){ensure(quality,400,'Confirm the final quality check before completing');ensure(checkedIn&&technician,400,'Check-in and mechanic assignment are required before completion');}
     const confirmed=(data.confirmed_date ?? format(current.confirmed_date)) || null;
     const charge=data.final_charge??current.final_charge;
     if(data.status==='confirmed') ensure(confirmed,400,'Confirm a service date');
