@@ -1,17 +1,23 @@
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { pool } from './db.js';
-const adminEmail=process.env.DEMO_ADMIN_EMAIL||'admin@fleettrack.local';
-const customerEmail=process.env.DEMO_CUSTOMER_EMAIL||'customer@fleettrack.local';
-const adminPassword=process.env.DEMO_ADMIN_PASSWORD||'Admin123!Change';
-const customerPassword=process.env.DEMO_CUSTOMER_PASSWORD||'Customer123!Change';
+// These deliberately weak credentials are allowed only for a local internship demo.
+if (process.env.NODE_ENV === 'production') throw new Error('Demo seeding is disabled in production.');
+const demoSetting=(value:string|undefined,previous:string,next:string)=>!value||value===previous?next:value;
+const adminEmail=demoSetting(process.env.DEMO_ADMIN_EMAIL,'admin@fleettrack.local','admin@gmail.com');
+const customerEmail=demoSetting(process.env.DEMO_CUSTOMER_EMAIL,'customer@fleettrack.local','customer@gmail.com');
+const adminPassword=demoSetting(process.env.DEMO_ADMIN_PASSWORD,'Admin123!Change','1234');
+const customerPassword=demoSetting(process.env.DEMO_CUSTOMER_PASSWORD,'Customer123!Change','1234');
 const db=await pool.connect();
 try {
   await db.query('BEGIN');
+  // Keep existing demo user IDs and foreign-key relationships when upgrading a seeded local database.
+  await db.query("UPDATE users SET email=$1 WHERE email=$2 AND role='dealer' AND NOT EXISTS (SELECT 1 FROM users WHERE email=$1)",[adminEmail,'admin@fleettrack.local']);
+  await db.query("UPDATE users SET email=$1 WHERE email=$2 AND role='customer' AND NOT EXISTS (SELECT 1 FROM users WHERE email=$1)",[customerEmail,'customer@fleettrack.local']);
   const dealer=(await db.query(`INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,$3,$4,'dealer')
-    ON CONFLICT(email) DO UPDATE SET full_name=EXCLUDED.full_name RETURNING id`,['Demo Dealer',adminEmail,'01700000000',await bcrypt.hash(adminPassword,12)])).rows[0];
+    ON CONFLICT(email) DO UPDATE SET full_name=EXCLUDED.full_name,password_hash=EXCLUDED.password_hash RETURNING id`,['Demo Dealer',adminEmail,'01700000000',await bcrypt.hash(adminPassword,12)])).rows[0];
   const customer=(await db.query(`INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,$3,$4,'customer')
-    ON CONFLICT(email) DO UPDATE SET full_name=EXCLUDED.full_name RETURNING id`,['Demo Owner',customerEmail,'01800000000',await bcrypt.hash(customerPassword,12)])).rows[0];
+    ON CONFLICT(email) DO UPDATE SET full_name=EXCLUDED.full_name,password_hash=EXCLUDED.password_hash RETURNING id`,['Demo Owner',customerEmail,'01800000000',await bcrypt.hash(customerPassword,12)])).rows[0];
   const center=(await db.query(`INSERT INTO service_centers(name,address,phone,opening_hours,latitude,longitude)
     SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM service_centers WHERE name=$1) RETURNING id`,[
     'FleetTrack Workshop (Demo)','Tejgaon, Dhaka, Bangladesh','01700000000','Saturday–Thursday · 9 AM–6 PM',23.7639,90.4028])).rows[0] ||
