@@ -1,4 +1,4 @@
-import {lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode} from 'react';
+import {Children, lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode} from 'react';
 import {io, type Socket} from 'socket.io-client';
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowRight, Bell, CalendarDays, CarFront, Check,
@@ -13,6 +13,7 @@ import {BrandLogo} from './BrandLogo';
 import {SidebarFleetBackdrop} from './SidebarFleetBackdrop';
 import {VehicleTypePicker, vehicleCategories, type VehicleCategory} from './VehicleTypePicker';
 import {PageJourney} from './PageJourney';
+import {LanguageSwitch,useLanguage} from './Language';
 import {api,post,patch,loadMe,loadOverview,base} from './api';
 import type {User,Overview,Vehicle,Booking,Roadside,Notice,Technician,Role} from './types';
 
@@ -33,28 +34,34 @@ const dueFlag=(v:Vehicle)=>{
   return 'scheduled';
 };
 function Badge({status}:{status:string}){
+  const {t}=useLanguage();
   const tone:Record<string,string>={overdue:'red',pending:'amber',cancelled:'gray',completed:'green',confirmed:'blue',assigned:'blue',in_progress:'blue',on_the_way:'blue',arrived:'green',accepted:'blue',upcoming:'amber',sold:'green',in_stock:'gray',scheduled:'green',unconfigured:'gray'};
-  return <span className={'badge '+(tone[status]||'gray')}>{display(status)}</span>;
+  return <span className={'badge '+(tone[status]||'gray')}>{t(display(status))}</span>;
 }
 function Pane({title,sub,right,children,className=''}:{title:string;sub?:string;right?:ReactNode;children:ReactNode;className?:string}){
-  return <section className={'pane '+className}><header className="pane-head"><div><h3>{title}</h3>{sub&&<p>{sub}</p>}</div>{right}</header>{children}</section>;
+  const {t}=useLanguage();
+  return <section className={'pane '+className}><header className="pane-head"><div><h3>{t(title)}</h3>{sub&&<p>{t(sub)}</p>}</div>{right}</header>{children}</section>;
 }
 function Empty({label='No records yet',detail='Records will appear after they are created.'}:{label?:string;detail?:string}){
-  return <div className="empty"><Database size={25}/><strong>{label}</strong><p>{detail}</p></div>;
+  const {t}=useLanguage();
+  return <div className="empty"><Database size={25}/><strong>{t(label)}</strong><p>{t(detail)}</p></div>;
 }
 function Button({children,onClick,variant='primary',disabled=false,type='button'}:{children:ReactNode;onClick?:()=>void;variant?:'primary'|'muted'|'danger'|'ghost';disabled?:boolean;type?:'button'|'submit'}){
-  return <button className={'btn '+variant} type={type} onClick={onClick} disabled={disabled}>{children}</button>;
+  const {t}=useLanguage();
+  return <button className={'btn '+variant} type={type} onClick={onClick} disabled={disabled}>{Children.map(children,c=>typeof c==='string'?t(c):c)}</button>;
 }
 function Field({name,label,type='text',required=false,placeholder='',defaultValue,min,children,readOnly=false,step}:{name:string;label:string;type?:string;required?:boolean;placeholder?:string;defaultValue?:string|number|null;min?:string|number;children?:ReactNode;readOnly?:boolean;step?:string}){
-  return <label className="field"><span>{label}{required&&<b> *</b>}</span>{children||<input name={name} type={type} required={required} placeholder={placeholder} defaultValue={defaultValue??''} min={min} step={step} readOnly={readOnly}/>}</label>;
+  const {t}=useLanguage();
+  return <label className="field"><span>{t(label)}{required&&<b> *</b>}</span>{children||<input name={name} type={type} required={required} placeholder={t(placeholder)} defaultValue={defaultValue??''} min={min} step={step} readOnly={readOnly}/>}</label>;
 }
 function SelectField({name,label,children,required=false,defaultValue}:{name:string;label:string;children:ReactNode;required?:boolean;defaultValue?:string}){
   return <Field name={name} label={label} required={required}><select name={name} defaultValue={defaultValue||''} required={required}>{children}</select></Field>;
 }
 const opt=(a:{id:string;label:string}[])=>(a.map(x=><option value={x.id} key={x.id}>{x.label}</option>));
-function Table({head,children}:{head:string[];children:ReactNode}){return <div className="table-scroll"><table><thead><tr>{head.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>}
+function Table({head,children}:{head:string[];children:ReactNode}){const {t}=useLanguage();return <div className="table-scroll"><table><thead><tr>{head.map(h=><th key={h}>{t(h)}</th>)}</tr></thead><tbody>{children}</tbody></table></div>}
 
 function SignIn({onLogin,initialRole}:{onLogin:(u:User)=>void;initialRole:Role}){
+  const {t}=useLanguage();
   const [error,setError]=useState('');const [busy,setBusy]=useState(false);
   const [role,setRole]=useState<Role>(initialRole);const [fillDemo,setFillDemo]=useState(false);
   const changeRole=(next:Role)=>{setRole(next);setFillDemo(false);setError('')};
@@ -74,6 +81,7 @@ function SignIn({onLogin,initialRole}:{onLogin:(u:User)=>void;initialRole:Role})
 }
 
 export default function App(){
+ const {t}=useLanguage();
  const [user,setUser]=useState<User|null>(null),[checking,setChecking]=useState(true),[data,setData]=useState<Overview>(blank);
  const [page,setPage]=useState<Page>('overview'),[dialog,setDialog]=useState<Dialog>(null),[selected,setSelected]=useState<string>('');
  const [error,setError]=useState(''),[flash,setFlash]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[nav,setNav]=useState(false);
