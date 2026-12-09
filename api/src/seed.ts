@@ -41,6 +41,43 @@ try {
   await db.query(`INSERT INTO documents(vehicle_id,document_type,reference_number,expires_on,notes)
     SELECT $1,'Insurance','DEMO-INS-001','2027-01-15','Demo data: not verified'
     WHERE NOT EXISTS (SELECT 1 FROM documents WHERE vehicle_id=$1 AND reference_number='DEMO-INS-001')`,[v.id]);
+  // The original demo Corolla plus 17 new records. Re-running the seed never creates duplicates
+  // or reassigns an existing additional vehicle that was sold through the normal workflow.
+  await db.query('UPDATE vehicles SET demo_route=0 WHERE id=$1',[v.id]);
+  const demoFleet=[
+    ['Honda','CBR 150R','Motorcycle',2023,575000],
+    ['Toyota','Axio','Car',2020,2200000],
+    ['Honda','Vezel','Car',2021,3200000],
+    ['Nissan','X-Trail','Car',2022,3950000],
+    ['Yamaha','FZ-S','Motorcycle',2023,285000],
+    ['Suzuki','Gixxer','Motorcycle',2024,265000],
+    ['Bajaj','Pulsar 150','Motorcycle',2022,195000],
+    ['Bajaj','RE','CNG',2023,550000],
+    ['TVS','King','CNG',2022,510000],
+    ['Bajaj','RE Compact','CNG',2024,590000],
+    ['Tata','LPT 1613','Truck',2021,3200000],
+    ['Isuzu','NPR','Truck',2022,4200000],
+    ['Ashok Leyland','Ecomet','Truck',2023,3650000],
+    ['Hino','500 Series','Truck',2020,6500000],
+    ['Hino','AK1J','Bus',2021,7800000],
+    ['Ashok Leyland','Viking','Bus',2022,6800000],
+    ['Tata','LP 1512','Bus',2023,5900000]
+  ] as const;
+  for(const [i,item] of demoFleet.entries()){
+    const [make,model,category,year,price]=item;
+    const route=i+1, code=String(route+1).padStart(3,'0');
+    const owned=route===1;
+    const row=(await db.query(`INSERT INTO vehicles(make,model,category,year,registration_number,chassis_number,engine_number,mileage,status,customer_id,demo_route)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+      ON CONFLICT(chassis_number) DO NOTHING RETURNING id`,
+      [make,model,category,year,owned?'DEMO-DHAKA-102':null,'DEMO-CHASSIS-'+code,'DEMO-ENG-'+code,1200+route*640,owned?'sold':'in_stock',owned?customer.id:null,route])).rows[0];
+    if(owned&&row){
+      await db.query(`INSERT INTO sales(vehicle_id,customer_id,invoice_number,sale_price,sold_at,delivered_at,recorded_by)
+        VALUES($1,$2,'DEMO-INV-002',$3,'2026-11-15','2026-11-16',$4) ON CONFLICT(vehicle_id) DO NOTHING`,[row.id,customer.id,price,dealer.id]);
+      await db.query(`INSERT INTO documents(vehicle_id,document_type,reference_number,expires_on,notes)
+        VALUES($1,'Insurance','DEMO-INS-002','2027-11-15','Demo data: not verified')`,[row.id]);
+    }
+  }
   await db.query('COMMIT');
   console.log('Demo seed complete. Dealer:',adminEmail,'Customer:',customerEmail);
 } catch(e) { await db.query('ROLLBACK'); throw e; } finally {db.release(); await pool.end();}
