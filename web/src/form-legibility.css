@@ -1,0 +1,114 @@
+/* Readable, accessible controls throughout FleetTrack dialogs.
+   Loaded last, after base and premium styles. No markup or business-rule changes. */
+.dialog .field > span {
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: #343a57;
+}
+.dialog .field > span b {
+  color: #c32d54;
+}
+.dialog .field input,
+.dialog .field select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 12px 15px;
+  color: #202640;
+  -webkit-text-fill-color: #202640;
+  background-color: #ffffff;
+  border: 1.5px solid #c8cddd;
+  border-radius: 11px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.4;
+  caret-color: #6555d8;
+  color-scheme: light;
+  opacity: 1;
+  transition: border-color .2s ease, background-color .2s ease, box-shadow .2s ease;
+}
+.dialog .field input::placeholder {
+  color: #717a92;
+  -webkit-text-fill-color: #717a92;
+  opacity: 1;
+  font-weight: 450;
+}
+.dialog .field select {
+  cursor: pointer;
+  padding-right: 34px;
+}
+.dialog .field select option,
+.dialog .field select optgroup {
+  color: #202640;
+  background-color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+}
+.dialog .field select:invalid {
+  color: #555f78;
+  -webkit-text-fill-color: #555f78;
+}
+.dialog .field input:hover,
+.dialog .field select:hover {
+  border-color: #8c84ca;
+}
+.dialog .field input:focus,
+.dialog .field select:focus {
+  background-color: #fff;
+  border-color: #6555dc;
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(101, 85, 220, .16);
+}
+.dialog .field input[type="date"] {
+  padding-right: 12px;
+  cursor: pointer;
+}
+.dialog .field input[type="date"]::-webkit-datetime-edit {
+  color: #202640;
+  font-weight: 550;
+}
+.dialog .field input[type="date"]::-webkit-calendar-picker-indicator {
+  opacity: .9;
+  cursor: pointer;
+}
+.dialog .field input:disabled,
+.dialog .field select:disabled {
+  background-color: #f3f3f8;
+  color: #626c83;
+  -webkit-text-fill-color: #626c83;
+  cursor: not-allowed;
+}
+.dialog .field-help {
+  margin: -7px 0 3px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.55;
+}
+.dialog .field-help--warning {
+  color: #7d4614;
+  background: #fff7eb;
+  border: 1px solid #eed8b8;
+}
+.dialog .form-note {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #495273;
+}
+.dialog .form-actions .btn {
+  font-size: 13px;
+  font-weight: 750;
+}
+@media (max-width: 640px) {
+  .dialog .field input,
+  .dialog .field select {
+    font-size: 16px;
+    min-height: 50px;
+  }
+}
