@@ -1,0 +1,51 @@
+name: Database and API smoke test
+on:
+  push:
+    branches: [main, inventory-smoke-service-2026-12-09]
+  pull_request:
+    branches: [main]
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fleettrack
+          POSTGRES_PASSWORD: fleettrack_ci
+          POSTGRES_DB: fleettrack
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U fleettrack -d fleettrack" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://fleettrack:fleettrack_ci@127.0.0.1:5432/fleettrack
+      JWT_SECRET: ci-only-local-signing-key-not-for-production-12345678
+      PORT: 4000
+      CLIENT_ORIGIN: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run db:init
+      - run: npm run db:seed
+      - name: Verify repeatable database setup
+        run: |
+          npm run db:init
+          npm run db:seed
+      - name: Start API and test
+        run: |
+          npm run start -w api > /tmp/fleettrack-api.log 2>&1 &
+          trap 'cat /tmp/fleettrack-api.log' EXIT
+          for n in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4000/api/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4000/api/health
+          node scripts/test-seeded-app.mjs
