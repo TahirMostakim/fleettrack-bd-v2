@@ -3,8 +3,8 @@ import {MapPin,Plus,Minus,LocateFixed} from 'lucide-react';
 import type {Vehicle} from './types';
 import {useLanguage} from './Language';
 export type Coordinates={lat:number;lng:number};
-export type Place={id:string;lat:number;lng:number;kind:'workshop'|'roadside'|'checkin';title:string;subtitle:string};
-const DHAKA={lat:23.7806,lng:90.4074};
+export type Place={id:string;lat:number;lng:number;kind:'workshop'|'roadside'|'checkin';title:string;subtitle:string;missing?:boolean};
+const DHAKA={lat:23.776,lng:90.404};
 const SIZE=256;
 const clamp=(n:number,a:number,b:number)=>Math.min(b,Math.max(a,n));
 function project(p:Coordinates,z:number){const n=SIZE*2**z;const rad=clamp(p.lat,-85.0511,85.0511)*Math.PI/180;return {x:(p.lng+180)/360*n,y:(1-Math.asinh(Math.tan(rad))/Math.PI)/2*n};}
@@ -13,9 +13,10 @@ const template=import.meta.env.VITE_MAP_TILE_URL||'https://tile.openstreetmap.or
 // Synthetic, repeatable trajectories; not navigation, routing, actual device telemetry or speed data.
 export function demoPosition(route:number,time:number):Coordinates & {heading:number}{
  const row=Math.floor(route/6),col=route%6;
- const phase=time/24000+route*.87;
- const a=.0022+route%3*.00055,b=.0015+route%4*.00025;
- return {lat:23.748+row*.023+Math.sin(phase)*a,lng:90.367+col*.014+Math.cos(phase)*b,heading:Math.atan2(-Math.sin(phase)*b,Math.cos(phase)*a)*180/Math.PI};
+ // Wider geographic spread and a visible, slow ~20–40 km/h simulated movement.
+ const phase=(time/1000)/(105+route%4*15)+route*.87;
+ const a=.006+route%3*.0006,b=.006+route%4*.0005;
+ return {lat:23.733+row*.043+Math.sin(phase)*a,lng:90.326+col*.031+Math.cos(phase)*b,heading:Math.atan2(-Math.sin(phase)*b,Math.cos(phase)*a)*180/Math.PI};
 }
 function VehicleIcon({category,heading}:{category:string;heading:number}){
  const narrow=category==='Motorcycle',long=category==='Truck'||category==='Bus',cng=category==='CNG';
@@ -33,13 +34,15 @@ export function RasterFleetMap({places,vehicles,focus,moving}:{places:Place[];ve
  const {t}=useLanguage();const root=useRef<HTMLDivElement>(null);
  const [size,setSize]=useState({w:800,h:440});
  const [center,setCenter]=useState<Coordinates>(DHAKA);const [zoom,setZoom]=useState(12);
+ const fitted=useRef(false);
  const [time,setTime]=useState(Date.now());const [selected,setSelected]=useState<string|null>(null);
  const [failed,setFailed]=useState<Record<string,boolean>>({});const [loaded,setLoaded]=useState<Record<string,boolean>>({});const [retry,setRetry]=useState(0);const [timedOut,setTimedOut]=useState(false);
  const drag=useRef<{x:number;y:number;center:Coordinates}|null>(null);
  const demo=useMemo(()=>vehicles.filter(v=>v.demo_route!=null),[vehicles]);
  useEffect(()=>{if(!root.current)return;const el=root.current;const update=()=>setSize({w:el.clientWidth,h:el.clientHeight});const observer=new ResizeObserver(update);observer.observe(el);update();return()=>observer.disconnect()},[]);
  useEffect(()=>{if(focus){setCenter(focus);setZoom(15)}},[focus]);
- useEffect(()=>{if(!moving||!demo.length)return;const id=window.setInterval(()=>setTime(Date.now()),250);return()=>window.clearInterval(id)},[moving,demo.length]);
+ useEffect(()=>{if(fitted.current||focus||!demo.length||size.w<100)return;fitted.current=true;const ps=demo.map(v=>demoPosition(v.demo_route!,Date.now()));const latMin=Math.min(...ps.map(p=>p.lat)),latMax=Math.max(...ps.map(p=>p.lat)),lngMin=Math.min(...ps.map(p=>p.lng)),lngMax=Math.max(...ps.map(p=>p.lng));const midpoint={lat:(latMin+latMax)/2,lng:(lngMin+lngMax)/2};setCenter(midpoint);let z=14;while(z>9){const a=project({lat:latMin,lng:lngMin},z),b=project({lat:latMax,lng:lngMax},z);if(Math.abs(a.x-b.x)<size.w-110&&Math.abs(a.y-b.y)<size.h-110)break;z--}setZoom(z)},[demo,size.w,size.h,focus]);
+ useEffect(()=>{if(!moving||!demo.length)return;let last=performance.now();const id=window.setInterval(()=>{const now=performance.now();const delta=Math.min(now-last,1000);last=now;setTime(t=>t+delta)},200);return()=>window.clearInterval(id)},[moving,demo.length]);
  const p=project(center,zoom),left=p.x-size.w/2,top=p.y-size.h/2;
  const tiles=useMemo(()=>{const result:{key:string;src:string;x:number;y:number}[]=[];const n=2**zoom;
   for(let x=Math.floor(left/SIZE);x<=Math.floor((left+size.w)/SIZE);x++)for(let y=Math.max(0,Math.floor(top/SIZE));y<=Math.min(n-1,Math.floor((top+size.h)/SIZE));y++){
@@ -53,15 +56,15 @@ export function RasterFleetMap({places,vehicles,focus,moving}:{places:Place[];ve
  useEffect(()=>{setTimedOut(false);const timeout=window.setTimeout(()=>setTimedOut(true),12000);return()=>window.clearTimeout(timeout)},[zoom,retry,Math.floor(p.x/SIZE),Math.floor(p.y/SIZE)]);
  const demoPoints=demo.map(v=>({...v,...demoPosition(v.demo_route!,time)}));
  const chosen=demoPoints.find(v=>'demo:'+v.id===selected);const place=places.find(v=>v.kind+':'+v.id===selected);
- const reset=()=>{setCenter(DHAKA);setZoom(12);setSelected(null)};
+ const reset=()=>{fitted.current=false;setCenter(DHAKA);setZoom(size.w<650?11:12);setSelected(null)};
  return <div ref={root} className="ft-map-raster" aria-label={t('Interactive map')} onPointerDown={down} onPointerMove={move} onPointerUp={()=>drag.current=null} onPointerCancel={()=>drag.current=null} onLostPointerCapture={()=>drag.current=null}>
   <div className="ft-map-tiles" aria-hidden="true">{tiles.map(tile=><img key={tile.key+':'+retry} src={tile.src} alt="" draggable={false} referrerPolicy="strict-origin-when-cross-origin" width={256} height={256} style={{left:tile.x-left,top:tile.y-top,visibility:failed[tile.key]?'hidden':'visible'}} onLoad={()=>setLoaded(s=>({...s,[tile.key]:true}))} onError={()=>setFailed(s=>({...s,[tile.key]:true}))}/>)}</div>
   <div className="ft-map-zoom"><button type="button" aria-label="Zoom in" onClick={()=>setZoom(z=>clamp(z+1,5,19))}><Plus size={18}/></button><button type="button" aria-label="Zoom out" onClick={()=>setZoom(z=>clamp(z-1,5,19))}><Minus size={18}/></button><button type="button" aria-label="Reset map to Dhaka" onClick={reset}><LocateFixed size={18}/></button></div>
-  {places.map(p=><button type="button" key={p.kind+p.id} className={'ft-map-marker saved '+p.kind} style={screen(p)} title={p.title} aria-label={p.title} onClick={()=>setSelected(p.kind+':'+p.id)}><MapPin size={18}/></button>)}
+  {places.map(p=><button type="button" key={p.kind+p.id} className={'ft-map-marker saved '+p.kind+(p.missing?' missing':'')} style={screen(p)} title={p.title} aria-label={p.title} onClick={()=>setSelected(p.kind+':'+p.id)}><MapPin size={18}/></button>)}
   {focus&&<span className="ft-map-device-dot" style={screen(focus)} title={t('Your location')}/>}
-  {demoPoints.map(v=><button type="button" key={v.id} className={'ft-map-marker demo '+(selected==='demo:'+v.id?'selected':'')} style={screen(v)} title={v.make+' '+v.model+' — '+t('Simulated GPS')} aria-label={v.make+' '+v.model+' — '+t('Simulated GPS')} onClick={()=>setSelected('demo:'+v.id)}><VehicleIcon category={v.category} heading={v.heading}/></button>)}
+  {demoPoints.map(v=><button type="button" key={v.id} className={'ft-map-marker demo '+(selected==='demo:'+v.id?'selected':'')+(v.reported_missing?' missing':'')} style={screen(v)} title={v.make+' '+v.model+' — '+t('Simulated GPS')} aria-label={v.make+' '+v.model+' — '+t('Simulated GPS')} onClick={()=>setSelected('demo:'+v.id)}><VehicleIcon category={v.category} heading={v.heading}/>{v.reported_missing&&<span className="ft-missing-dot" aria-label={t('Reported missing')}>!</span>}</button>)}
   {(!anyLoaded||allFailed)&&<div className="ft-map-raster-note" role="status">{(allFailed||timedOut)?t('Map tiles unavailable — coordinate grid only'):t('Loading map tiles…')} {(allFailed||timedOut)&&<button type="button" onClick={()=>{setFailed({});setLoaded({});setRetry(n=>n+1)}}>{t('Retry')}</button>}</div>}
-  {(chosen||place)&&<div className="ft-map-selection"><button type="button" className="ft-map-close" aria-label="Close" onClick={()=>setSelected(null)}>×</button>{chosen?<><strong>{chosen.make} {chosen.model}</strong><small>{chosen.category} · {t('Simulated GPS')}</small><span>{chosen.lat.toFixed(5)}, {chosen.lng.toFixed(5)}</span></>:place&&<><strong>{place.title}</strong><small>{place.subtitle}</small><a target="_blank" rel="noopener noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(place.lat+','+place.lng)}>{t('Open in Google Maps')}</a></>}</div>}
+  {(chosen||place)&&<div className="ft-map-selection"><button type="button" className="ft-map-close" aria-label="Close" onClick={()=>setSelected(null)}>×</button>{chosen?<><strong>{chosen.make} {chosen.model}</strong><small>{chosen.category} · {t('Simulated GPS')}</small>{chosen.reported_missing&&<strong className="ft-missing-text">{t('Reported missing')}</strong>}<span>{chosen.lat.toFixed(5)}, {chosen.lng.toFixed(5)}</span></>:place&&<><strong>{place.title}</strong><small>{place.subtitle}</small>{place.missing&&<strong className="ft-missing-text">{t('Reported missing')}</strong>}<a target="_blank" rel="noopener noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(place.lat+','+place.lng)}>{t('Open in Google Maps')}</a></>}</div>}
   <div className="ft-map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">Report a map issue</a></div>
  </div>
 }
