@@ -1,4 +1,4 @@
-import {useEffect,useState, type FormEvent, type ReactNode} from 'react';
+import {lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode} from 'react';
 import {io, type Socket} from 'socket.io-client';
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowRight, Bell, CalendarDays, CarFront, Check,
@@ -6,7 +6,8 @@ import {
   Gauge, LayoutDashboard, LifeBuoy, LockKeyhole, LogOut, MapPin, Menu, Plus, Search, ArrowLeftRight, Wifi, WifiOff, Sparkles, RefreshCcw,
   ShieldCheck, Users, Wrench, X
 } from 'lucide-react';
-import {MapPanel} from './MapPanel';
+// Keep the interactive map separate from the critical login and dashboard bundle.
+const MapPanel = lazy(() => import('./MapPanel').then(module => ({default: module.MapPanel})));
 import {BrandLogo} from './BrandLogo';
 import {api,post,patch,loadMe,loadOverview,base} from './api';
 import type {User,Overview,Vehicle,Booking,Roadside,Notice,Technician,Role} from './types';
@@ -246,7 +247,7 @@ export default function App(){
          {data.notifications.length?data.notifications.map(n=><div className={'notice '+(!n.is_read?'new':'')} key={n.id}><div className="mini-icon"><Bell size={17}/></div><div className="row-grow"><strong>{n.title}</strong><p>{n.body}</p><small>{new Date(n.created_at).toLocaleString()}</small></div>{!n.is_read&&<Button variant="muted" onClick={()=>perform(()=>patch(`/notifications/${n.id}/read`,{}),'Notification marked read')}>Mark read</Button>}</div>):<Empty label="All caught up"/>}
        </Pane>}
        {page==='map'&&<Pane title="Service center locations" sub="Map data © OpenStreetMap contributors · Base map © OpenFreeMap; saved coordinates only">
-         <MapPanel centers={data.centers} requests={data.requests}/><p className="disclaimer"><ShieldCheck size={15}/> No live vehicle GPS feed is connected. Locations represent actual saved service-center coordinates or customer-shared assistance pins.</p>
+         <Suspense fallback={<div className="mapbox" role="status" style={{display:'grid',placeItems:'center'}}>Loading service locations map…</div>}><MapPanel centers={data.centers} requests={data.requests}/></Suspense><p className="disclaimer"><ShieldCheck size={15}/> No live vehicle GPS feed is connected. Locations represent actual saved service-center coordinates or customer-shared assistance pins.</p>
        </Pane>}
      </main>
      <footer className="foot"><span>FLEETTRACK BD · DEALERSHIP OPERATIONS</span><span>Internship implementation · PostgreSQL-backed prototype</span></footer>
