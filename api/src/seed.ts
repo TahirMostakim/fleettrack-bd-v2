@@ -8,12 +8,18 @@ const adminEmail=demoSetting(process.env.DEMO_ADMIN_EMAIL,'admin@fleettrack.loca
 const customerEmail=demoSetting(process.env.DEMO_CUSTOMER_EMAIL,'customer@fleettrack.local','customer@gmail.com');
 const adminPassword=demoSetting(process.env.DEMO_ADMIN_PASSWORD,'Admin123!Change','1234');
 const customerPassword=demoSetting(process.env.DEMO_CUSTOMER_PASSWORD,'Customer123!Change','1234');
+if(adminEmail.toLowerCase()===customerEmail.toLowerCase())throw new Error('Dealer and customer demo accounts require different emails.');
 const db=await pool.connect();
 try {
   await db.query('BEGIN');
   // Keep existing demo user IDs and foreign-key relationships when upgrading a seeded local database.
   await db.query("UPDATE users SET email=$1 WHERE email=$2 AND role='dealer' AND NOT EXISTS (SELECT 1 FROM users WHERE email=$1)",[adminEmail,'admin@fleettrack.local']);
   await db.query("UPDATE users SET email=$1 WHERE email=$2 AND role='customer' AND NOT EXISTS (SELECT 1 FROM users WHERE email=$1)",[customerEmail,'customer@fleettrack.local']);
+  // Do not overwrite passwords or silently change roles for a conflicting account.
+  for(const [email,role] of [[adminEmail,'dealer'],[customerEmail,'customer']]){
+    const existing=(await db.query('SELECT role FROM users WHERE email=lower($1)',[email])).rows[0];
+    if(existing&&existing.role!==role)throw new Error('Demo account has an unexpected role: '+email+'. Check the configured demo emails.');
+  }
   const dealer=(await db.query(`INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,$3,$4,'dealer')
     ON CONFLICT(email) DO UPDATE SET full_name=EXCLUDED.full_name,password_hash=EXCLUDED.password_hash RETURNING id`,['Demo Dealer',adminEmail,'01700000000',await bcrypt.hash(adminPassword,12)])).rows[0];
   const customer=(await db.query(`INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,$3,$4,'customer')
