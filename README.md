@@ -11,7 +11,7 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 | Database | PostgreSQL 16, SQL migrations and constraints |
 | Authentication | bcrypt password hashing, short-lived JWT in HTTP-only cookie, role authorization |
 | Live UI updates | Socket.IO, authenticated user/dealer rooms |
-| Maps | Leaflet and OpenStreetMap |
+| Maps | MapLibre GL JS and OpenFreeMap (OpenStreetMap-based vector tiles) |
 
 > **Node:** use Node.js 22.12+ or Node.js 24 LTS. We deliberately chose Vite **6** instead of Vite 8 to avoid the Rolldown native binding issue experienced in the earlier project.
 
@@ -98,7 +98,7 @@ This is a separate project. **Do not copy `node_modules`, `package-lock.json`, o
 ```
 fleettrack-bd-rebuild/
   web/src/App.tsx        React application and forms
-  web/src/MapPanel.tsx   Leaflet maps
+  web/src/MapPanel.tsx   MapLibre maps with OpenFreeMap
   web/src/api.ts         HTTP client
   api/src/server.ts      REST routes, authorization, real-time events
   api/src/rules.ts       State transitions, scheduling calculation
