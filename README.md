@@ -25,6 +25,15 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 
 These changes preserve the existing dashboard/sidebar look and the PostgreSQL-backed dealer/customer business logic. They are **not** the discarded 3D showroom redesign.
 
+## Research implementation: owner check-ins and automated reminders
+
+- Owners can enable permission in My vehicles, explicitly share their current phone location, and remove it or revoke permission. The latest check-in replaces the old one, expires after 24 hours, and appears on the map and in Google Maps. It is a phone location, not a verified vehicle location or live tracker. Dealers cannot initiate check-ins.
+- The API checks ownership and consent inside a transaction. Revocation immediately removes the stored location; expired records are hidden and cleaned up by the server.
+- The API generates deduplicated service, cleaning and document notifications at startup and every 15 minutes while the server is running, using Bangladesh calendar dates. Offline hosting still requires an always-on process or external scheduler.
+- Cookie-authenticated mutation requests require JSON and reject cross-site browser requests; a full production security review is still required.
+- Existing databases must run `npm run db:init` (the demo launcher runs it automatically). The schema update is additive.
+- Build and integration verification: run `npm run build` and `npm test`; test consent with two customers and a dealer, permission denial, revocation and expiry on HTTPS.
+
 ## GitHub Codespaces — open the working login in one command
 
 Use this when you are viewing the project through **GitHub Codespaces**, especially if clicking Sign In showed `Request failed (500)`.
