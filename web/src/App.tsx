@@ -10,6 +10,7 @@ import {
 const MapPanel = lazy(() => import('./MapPanel').then(module => ({default: module.MapPanel})));
 import {ScreenErrorBoundary} from './ScreenErrorBoundary';
 import {BrandLogo} from './BrandLogo';
+import {SidebarFleetBackdrop} from './SidebarFleetBackdrop';
 import {VehicleTypePicker, vehicleCategories, type VehicleCategory} from './VehicleTypePicker';
 import {PageJourney} from './PageJourney';
 import {api,post,patch,loadMe,loadOverview,base} from './api';
@@ -178,6 +179,7 @@ export default function App(){
  return <div className="app ft-themed-app" data-page={page}>
    {nav&&<button className="mobile-scrim" aria-label="Close navigation" onClick={()=>setNav(false)}/>}
    <aside className={'sidebar '+(nav?'shown':'')}>
+     <SidebarFleetBackdrop/>
      <div className="brand ft-sidebar-brand"><BrandLogo placement="sidebar"/></div>
      <div className="sidebar-divider"/><p className="nav-caption">WORKSPACE</p>
      <nav className="nav-links">{pages.map(x=><button key={x.key} className={page===x.key?'on':''} onClick={()=>navigate(x.key)}>{x.icon}<span>{x.label}</span>{!!x.flag&&<em>{x.flag}</em>}</button>)}</nav>
