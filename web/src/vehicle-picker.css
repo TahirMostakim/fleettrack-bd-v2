@@ -141,3 +141,56 @@
   .ft-vehicle-type__illustration {animation:none!important;}
   .ft-vehicle-type,.ft-vehicle-type::before,.ft-vehicle-type__illustration,.ft-vehicle-type__arrow {transition:none!important;}
 }
+
+
+/* Prevent vehicle category card footer/count clipping on wide and narrow screens.
+   Explicit content-driven height, instead of aspect-ratio fighting min-height/flex. */
+.ft-vehicle-types { align-items:stretch; }
+.ft-vehicle-type {
+  aspect-ratio:auto;
+  min-height:345px;
+  height:auto;
+  overflow:hidden;
+  padding-bottom:19px;
+}
+.ft-vehicle-type__illustration {
+  flex:0 0 auto;
+  height:clamp(108px,10vw,165px);
+  min-height:0;
+  margin:11px auto 14px;
+  line-height:1.25;
+}
+.ft-vehicle-type__copy {margin-top:auto;min-height:57px;flex-shrink:0;}
+.ft-vehicle-type__copy strong {line-height:1.35;overflow-wrap:anywhere;}
+.ft-vehicle-type__copy small {line-height:1.45;}
+.ft-vehicle-type__footer {
+  position:relative;
+  flex-shrink:0;
+  min-height:37px;
+  width:100%;
+  padding-top:11px;
+  margin-top:12px;
+  font-size:11px;
+}
+.ft-vehicle-type__footer > span:first-child {line-height:1.4;}
+.ft-vehicle-type__arrow {flex-shrink:0;}
+.ft-vehicle-picker--compact .ft-vehicle-type {
+  aspect-ratio:auto;min-height:227px;padding-bottom:13px;
+}
+.ft-vehicle-picker--compact .ft-vehicle-type__illustration {
+  height:75px;margin:5px auto 9px;
+}
+.ft-vehicle-picker--compact .ft-vehicle-type__copy {min-height:42px;}
+.ft-vehicle-picker--compact .ft-vehicle-type__footer {min-height:30px;}
+@media(max-width:1220px){
+  .ft-vehicle-type {min-height:315px;}
+  .ft-vehicle-type__illustration {height:116px;}
+}
+@media(max-width:520px){
+  .ft-vehicle-type {min-height:268px;padding-bottom:12px;}
+  .ft-vehicle-type__illustration {height:83px;margin:5px auto 8px;}
+  .ft-vehicle-type__copy {min-height:48px;}
+  .ft-vehicle-type__footer {min-height:32px;font-size:10px;margin-top:7px;padding-top:7px;}
+  .ft-vehicle-picker--compact .ft-vehicle-type {min-height:200px;}
+  .ft-vehicle-picker--compact .ft-vehicle-type__illustration {height:62px;}
+}
