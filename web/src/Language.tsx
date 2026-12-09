@@ -3,6 +3,18 @@ import {createContext, useContext, useEffect, useMemo, useState, type ReactNode}
 export type Language = 'en'|'bn';
 
 const translations: Record<string,string> = {
+  'Welcome to your vehicle portal':'আপনার যানবাহন পোর্টালে স্বাগতম',
+  'Your vehicles, appointments, documents and roadside support in one place.':'আপনার যানবাহন, অ্যাপয়েন্টমেন্ট, কাগজপত্র ও জরুরি সহায়তা এক জায়গায়।',
+  'Registered to your account':'আপনার অ্যাকাউন্টে নিবন্ধিত',
+  'My appointments':'আমার অ্যাপয়েন্টমেন্ট','Open bookings':'চলমান বুকিং',
+  'Active requests':'চলমান অনুরোধ','View my vehicles':'আমার যানবাহন দেখুন',
+  'No vehicles linked to your account':'আপনার অ্যাকাউন্টে যানবাহন যুক্ত নেই',
+  'Contact your dealership to link your purchased vehicle.':'কেনা যানবাহন যুক্ত করতে ডিলারের সঙ্গে যোগাযোগ করুন।',
+  'View bookings':'বুকিং দেখুন','View documents':'কাগজপত্র দেখুন',
+  'No upcoming appointments':'আসন্ন অ্যাপয়েন্টমেন্ট নেই',
+  'No documents on file':'সংরক্ষিত কাগজপত্র নেই','Helpful services':'প্রয়োজনীয় সেবা',
+  'MY SERVICE APPOINTMENTS':'আমার সার্ভিস অ্যাপয়েন্টমেন্ট',
+  'MY ROADSIDE HELP':'আমার জরুরি সহায়তা','MY DOCUMENTS':'আমার কাগজপত্র',
   'Owner phone check-ins':'মালিকের ফোন লোকেশন চেক-ইন',
   'Owner phone check-in':'মালিকের ফোন লোকেশন',
   'One-time location sharing, not live vehicle tracking. Check-ins expire after 24 hours.':'একবারের লোকেশন শেয়ার, লাইভ যানবাহন ট্র্যাকিং নয়। ২৪ ঘণ্টা পর চেক-ইনের মেয়াদ শেষ হয়।',
