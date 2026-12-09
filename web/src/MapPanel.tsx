@@ -3,11 +3,11 @@ import * as maplibregl from 'maplibre-gl';
 import {ExternalLink, LocateFixed, Map, MapPin, Navigation, Search, ShieldCheck} from 'lucide-react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './map-panel.css';
-import type {Center,Roadside} from './types';
+import type {Center,Roadside,VehicleCheckin} from './types';
 import {useLanguage} from './Language';
 
 type Coordinates={lat:number;lng:number};
-type Place={id:string;lat:number;lng:number;kind:'workshop'|'roadside';title:string;subtitle:string};
+type Place={id:string;lat:number;lng:number;kind:'workshop'|'roadside'|'checkin';title:string;subtitle:string};
 const STYLE='https://tiles.openfreemap.org/styles/liberty';
 const DHAKA={lat:23.7806,lng:90.4074};
 
@@ -47,7 +47,7 @@ function MapCanvas({places,focus,onError,onReady}:{places:Place[];focus:Coordina
           const link=document.createElement('a');link.href=mapsUrl(point.lat,point.lng);link.target='_blank';link.rel='noopener noreferrer';
           link.textContent='Google Maps';
           card.append(title,subtitle,link);
-          markers.push(new maplibregl.Marker({color:point.kind==='workshop'?'#297cc4':'#ee7b48'})
+          markers.push(new maplibregl.Marker({color:point.kind==='workshop'?'#297cc4':point.kind==='checkin'?'#19b88d':'#ee7b48'})
             .setLngLat([point.lng,point.lat])
             .setPopup(new maplibregl.Popup({offset:22}).setDOMContent(card)).addTo(map));
         }
@@ -65,7 +65,7 @@ function MapCanvas({places,focus,onError,onReady}:{places:Place[];focus:Coordina
   return <div ref={root} className="ft-map-canvas" aria-label={t('Interactive map')}/>;
 }
 
-export function MapPanel({centers,requests=[]}:{centers:Center[];requests?:Roadside[]}){
+export function MapPanel({centers,requests=[],checkins=[]}:{centers:Center[];requests?:Roadside[];checkins?:VehicleCheckin[]}){
   const {t}=useLanguage();
   const [mode,setMode]=useState<'map'|'list'>('map');
   const [hasError,setHasError]=useState(false);
@@ -81,8 +81,12 @@ export function MapPanel({centers,requests=[]}:{centers:Center[];requests?:Roads
     ...requests.filter(r=>valid(r.latitude,r.longitude)).map(r=>({
       id:r.id,lat:Number(r.latitude),lng:Number(r.longitude),kind:'roadside' as const,
       title:t('Roadside request'),subtitle:r.problem+' · '+r.status
+    })),
+    ...checkins.filter(c=>valid(c.latitude,c.longitude)&&Date.parse(c.shared_at)>Date.now()-86400000).map(c=>({
+      id:c.vehicle_id,lat:Number(c.latitude),lng:Number(c.longitude),kind:'checkin' as const,
+      title:c.make+' '+c.model,subtitle:t('Owner phone check-in')+' · '+new Date(c.shared_at).toLocaleString('en-BD',{timeZone:'Asia/Dhaka'})
     }))
-  ],[centers,requests,t]);
+  ],[centers,requests,checkins,t]);
   const filtered=places.filter(p=>(p.title+' '+p.subtitle).toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   const revealMine=()=>{
     if(!navigator.geolocation){setGeolocationStatus(t('Permission denied or location unavailable.'));return;}
@@ -132,7 +136,7 @@ export function MapPanel({centers,requests=[]}:{centers:Center[];requests?:Roads
     <div className="ft-map-directory">
       <div className="ft-map-directory__title">
         <div><strong>{t('Saved locations')}</strong>
-          <span>{places.length} {t('Service center')} / {t('Roadside request')} {t('Location')}</span>
+          <span>{places.length} {t('Service center')} / {t('Roadside request')} / {t('Owner phone check-in')}</span>
         </div>
         <label className="ft-map-search"><Search size={17}/><input type="search" value={query}
           onChange={e=>setQuery(e.target.value)} placeholder={t('Search saved locations')}/></label>
@@ -152,7 +156,7 @@ export function MapPanel({centers,requests=[]}:{centers:Center[];requests?:Roads
         <p className="ft-map-empty">{t('No saved coordinates yet')}</p>}
     </div>
     <p className="ft-map-policy"><ShieldCheck size={15}/>
-      {t('No live vehicle GPS feed is connected. Locations represent actual saved service-center coordinates or customer-shared assistance pins.')}
+      {t('Map pins include saved workshops, assistance requests and unexpired owner-shared phone check-ins. No live vehicle GPS feed is connected.')}
       {' '}{t('Location is not being shared with the dealer.')}
     </p>
   </section>;
