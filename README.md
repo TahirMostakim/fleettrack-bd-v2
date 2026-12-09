@@ -11,19 +11,28 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 | Database | PostgreSQL 16, SQL migrations and constraints |
 | Authentication | bcrypt password hashing, short-lived JWT in HTTP-only cookie, role authorization |
 | Live UI updates | Socket.IO, authenticated user/dealer rooms |
-| Maps | MapLibre GL JS and OpenFreeMap (OpenStreetMap-based vector tiles) |
+| Maps | OpenStreetMap raster tiles, custom browser map renderer |
 
 > **Node:** use Node.js 22.12+ or Node.js 24 LTS. We deliberately chose Vite **6** instead of Vite 8 to avoid the Rolldown native binding issue experienced in the earlier project.
 
 ## December 2026 UI / Maps / language refinements
 
 - **Vehicle cards:** Car, Motorcycle, CNG, Truck and Bus category cards now use content-driven height so the count and bottom navigation button remain visible on smaller screens.
-- **Maps that degrade gracefully:** The interactive OpenFreeMap/MapLibre map remains available, but if map tiles fail (including some Codespaces environments), the **saved location directory still works**. Workshops and customer-shared roadside pins link to **Google Maps / Directions** without needing an embedded Google API key.
+- **Maps that degrade gracefully:** The interactive raster map remains available, but if map tiles fail (including some Codespaces environments), the **saved location directory still works**. Workshops and customer-shared roadside pins link to **Google Maps / Directions** without needing an embedded Google API key.
 - **Owner device location (opt-in):** Owners can explicitly ask the browser for their present location; that local view does **not** grant the dealer continuous vehicle tracking. Roadside request coordinates are sent only when a user explicitly submits the request; the separate phone check-in workflow also requires explicit consent.
 - **Language:** Persistent **EN / বাংলা** switch on the login screen and inside both account workspaces. Key navigation, main forms, major workflow panels and statuses are translated; some free-form text or secondary notification content may still be English.
 - **Audit:** See [Requirements & UX audit](docs/REQUIREMENTS_UX_AUDIT_2026-12-09.md) for the verified code features, incomplete integrations and remaining user/device testing.
 
 These changes preserve the existing dashboard/sidebar look and the PostgreSQL-backed dealer/customer business logic. They are **not** the discarded 3D showroom redesign.
+
+## Workshop management and tracking improvements
+- Service bookings now serve as digital job cards. A dealer may check in a pre-booked vehicle or create a walk-in job for a vehicle already linked to a customer.
+- Record actual intake mileage, customer concerns, workshop, assigned mechanic, progress, quality check and final charge. Confirmed → In Progress → Completed (finished), with cancellation available. A completed job creates service history once, updates maintenance reminders and releases the mechanic.
+- Ten fictional Bangladeshi mechanics are seeded in addition to the existing demo roadside team. Their skills and supported vehicle categories are stored in PostgreSQL. Active workshop and roadside assignments share availability checks; database locks and unique indexes protect against double-booking.
+- Customers can see their own job progress and assigned mechanic, not the full staffing roster. Dealer controls remain protected by API role checks.
+- Simulation uses wider spacing, smaller overhead icons, automatic initial viewport fitting, a focus button, 1× or 4× playback, and repeating red rings for missing vehicles. Real phone check-ins may also show a missing alert; no missing vehicle position is fabricated.
+- Research: https://support.tekmetric.com/hc/en-us/articles/360047413853-Repair-Order-Workflow-for-Technicians and https://www.intellinetsystem.com/blogs/how-a-digital-job-card-streamlines-dealer-service-operations . The MVP intentionally does not yet include parts inventory, customer estimate approval, mechanic logins or payment processing.
+- Restart with npm run demo to apply additive migrations and seed the mechanics. No reset is required.
 
 ## Demo fleet, map and appearance
 - Local demo seeding creates 18 identified vehicles across cars, motorcycles, CNG three-wheelers, trucks and buses. The default customer has the Corolla and a Honda CBR 150R. Other demo vehicles remain inventory for test-drive simulation; existing additional records are not reassigned.
