@@ -18,7 +18,7 @@ import {DealerBusiness,DealerQuickView} from './DealerBusiness';
 import {AmbientParallax} from './AmbientParallax';
 import {LanguageSwitch,useLanguage} from './Language';
 import {VehicleCheckins} from './VehicleCheckins';
-import {api,post,patch,loadMe,loadOverview,base} from './api';
+import {api,post,patch,loadMe,loadOverview,base,bindAccount} from './api';
 import type {User,Overview,Vehicle,Booking,Roadside,Notice,Technician,Role} from './types';
 
 type Page='overview'|'vehicles'|'sales'|'customers'|'bookings'|'roadside'|'services'|'centers'|'documents'|'notifications'|'map'|'guide'|'sold'|'earnings'|'registration'|'serviceHub';
@@ -69,13 +69,53 @@ function SelectField({name,label,children,required=false,defaultValue}:{name:str
 const opt=(a:{id:string;label:string}[])=>(a.map(x=><option value={x.id} key={x.id}>{x.label}</option>));
 function Table({head,children}:{head:string[];children:ReactNode}){const {t}=useLanguage();return <div className="table-scroll"><table><thead><tr>{head.map(h=><th key={h}>{t(h)}</th>)}</tr></thead><tbody>{children}</tbody></table></div>}
 
+const commonPages:Page[]=['overview','vehicles','bookings','roadside','services','centers','documents','notifications','map','guide'];
+function rolePages(role:Role):Set<Page>{return new Set<Page>(role==='dealer'?[...commonPages,'sales','customers','sold','earnings','registration','serviceHub']:commonPages);}
+function roleDialogs(role:Role):Set<NonNullable<Dialog>>{return new Set<NonNullable<Dialog>>(role==='dealer'?['registrationEdit','documentUpdate','package','vehicle','sale','customer','center','technician','service','document','mileage','dispatch','bookingUpdate']:['booking','roadside','consent']);}
+
+function CustomerDashboard({data,user,navigate,open}:{data:Overview;user:User;navigate:(p:Page)=>void;open:(d:Dialog,id?:string)=>void}){
+ const {t}=useLanguage();
+ const upcoming=data.bookings.filter(b=>!['completed','cancelled'].includes(b.status));
+ const active=data.requests.filter(r=>!['completed','cancelled'].includes(r.status));
+ return <>
+   <div className="page-intro dashboard-hero"><div className="hero-copy">
+     <p className="eyebrow"><span className="glow-dot"/> {t('CUSTOMER WORKSPACE')}</p>
+     <h2>{t('Welcome to your vehicle portal')}, {user.full_name}.</h2>
+     <p>{t('Your vehicles, appointments, documents and roadside support in one place.')}</p>
+     <div className="quick-actions"><Button onClick={()=>open('booking')} disabled={!data.vehicles.length}><CalendarDays size={16}/>{t('Book a service')}</Button><Button variant="danger" onClick={()=>open('roadside')} disabled={!data.vehicles.length}><LifeBuoy size={16}/>{t('Request help')}</Button></div>
+   </div><div className="hero-art" aria-hidden="true"><div className="hero-art-core"><CarFront size={68} strokeWidth={1.2}/></div></div></div>
+   <div className="metrics">
+     <div className="metric"><div className="metric-icon"><CarFront size={21}/></div><span>{t('My vehicles')}</span><strong>{data.vehicles.length}</strong><small>{t('Registered to your account')}</small></div>
+     <div className="metric"><div className="metric-icon blue"><CalendarDays size={21}/></div><span>{t('My appointments')}</span><strong>{upcoming.length}</strong><small>{t('Open bookings')}</small></div>
+     <div className="metric"><div className="metric-icon orange"><Wrench size={21}/></div><span>{t('Service attention')}</span><strong>{data.vehicles.filter(v=>['overdue','upcoming'].includes(dueFlag(v))).length}</strong><small>{t('Upcoming and overdue')}</small></div>
+     <div className="metric"><div className="metric-icon red"><LifeBuoy size={21}/></div><span>{t('Roadside help')}</span><strong>{active.length}</strong><small>{t('Active requests')}</small></div>
+   </div>
+   <Pane title="My vehicles" sub="Only vehicles belonging to your account are shown." right={<Button variant="muted" onClick={()=>navigate('vehicles')}>{t('View my vehicles')}<ArrowRight size={15}/></Button>}>
+     {data.vehicles.length?data.vehicles.map(v=><div className="compact-row" key={v.id}><div className="mini-icon"><CarFront size={20}/></div><div className="row-grow"><strong>{v.make} {v.model}</strong><small>{v.registration_number||v.chassis_number} · {v.mileage.toLocaleString()} km</small></div><Badge status={dueFlag(v)}/></div>):<Empty label="No vehicles linked to your account" detail="Contact your dealership to link your purchased vehicle."/>}
+   </Pane>
+   <div className="overview-columns">
+     <Pane title="My appointments" right={<Button variant="muted" onClick={()=>navigate('bookings')}>{t('View bookings')}</Button>}>
+       {upcoming.length?upcoming.slice(0,5).map(b=><div className="compact-row" key={b.id}><div className="row-grow"><strong>{b.service_type}</strong><small>{b.make} {b.model} · {short(b.confirmed_date||b.requested_date)}</small></div><Badge status={b.status}/></div>):<Empty label="No upcoming appointments"/>}
+     </Pane>
+     <Pane title="My documents" right={<Button variant="muted" onClick={()=>navigate('documents')}>{t('View documents')}</Button>}>
+       {data.documents.length?data.documents.slice(0,5).map(d=><div className="compact-row" key={d.id}><div className="mini-icon"><FileText size={17}/></div><div className="row-grow"><strong>{d.document_type}</strong><small>{d.make} {d.model} · {short(d.expires_on)}</small></div></div>):<Empty label="No documents on file"/>}
+     </Pane>
+   </div>
+   <Pane title="Helpful services"><div className="link-grid">
+     <button onClick={()=>navigate('services')}><Wrench/><span>{t('Service booklet')}</span><ChevronRight size={16}/></button>
+     <button onClick={()=>navigate('map')}><MapPin/><span>{t('Find a workshop')}</span><ChevronRight size={16}/></button>
+     <button onClick={()=>navigate('roadside')}><LifeBuoy/><span>{t('Roadside help')}</span><ChevronRight size={16}/></button>
+   </div></Pane>
+ </>;
+}
+
 function SignIn({onLogin,initialRole}:{onLogin:(u:User)=>void;initialRole:Role}){
   const {t}=useLanguage();
   const [error,setError]=useState('');const [busy,setBusy]=useState(false);
   const [role,setRole]=useState<Role>(initialRole);const [fillDemo,setFillDemo]=useState(false);
   const changeRole=(next:Role)=>{setRole(next);setFillDemo(false);setError('')};
   async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError('');const f=new FormData(e.currentTarget);
-    try{const r=await post<{user:User}>('/auth/login',{email:f.get('email'),password:f.get('password')});if(r.user.role!==role){await api('/auth/logout',{method:'POST'});throw new Error(`This is a ${r.user.role} account. Choose the ${r.user.role} workspace instead.`)}onLogin(r.user)}catch(err){setError((err as Error).message)}finally{setBusy(false)}
+    try{const r=await post<{user:User}>('/auth/login',{email:f.get('email'),password:f.get('password'),role});const session=await loadMe();if(session.user.id!==r.user.id||session.user.role!==role)throw new Error('Session could not be verified. Please sign in again.');onLogin(session.user)}catch(err){setError((err as Error).message)}finally{setBusy(false)}
   }
   return <div className="login-wrap"><div className="login-side"><div className="login-brand ft-brand-header"><BrandLogo placement="login"/></div>
     <div className="login-scene" aria-hidden="true"><div className="scene-orbit orbit-one"/><div className="scene-orbit orbit-two"/><div className="scene-platform"><div className="scene-platform-head"><span>{t("FLEET / OPERATIONS")}</span><Activity size={17}/></div><div className="scene-vehicle"><CarFront size={78} strokeWidth={1.2}/></div><div className="scene-platform-foot"><span>{t("Vehicles")}</span><span>{t("Service")}</span><span>{t("Dispatch")}</span></div></div><div className="scene-float scene-float-one"><ShieldCheck size={17}/>{t(" Secure access")}</div><div className="scene-float scene-float-two"><Sparkles size={17}/>{t(" Connected workflows")}</div></div>
@@ -91,17 +131,44 @@ function SignIn({onLogin,initialRole}:{onLogin:(u:User)=>void;initialRole:Role})
 
 export default function App(){
  const {t}=useLanguage();
- const [user,setUser]=useState<User|null>(null),[checking,setChecking]=useState(true),[data,setData]=useState<Overview>(blank);
+ const [user,setUser]=useState<User|null>(null);
+ const [checking,setChecking]=useState(true);
+ const [loginRole,setLoginRole]=useState<Role>('dealer');
+ function accept(user:User){bindAccount(user);setUser(user);}
+ function clear(role:Role){bindAccount(null);setUser(null);setLoginRole(role);}
+ useEffect(()=>{
+   let active=true;
+   bindAccount(null);
+   loadMe().then(x=>{if(active)accept(x.user)}).catch(()=>{}).finally(()=>{if(active)setChecking(false)});
+   return()=>{active=false};
+ },[]);
+ useEffect(()=>{
+   const ended=()=>clear(user?.role??'dealer');
+   window.addEventListener('fleettrack-session-ended',ended);
+   return()=>window.removeEventListener('fleettrack-session-ended',ended);
+ },[user?.id,user?.role]);
+ if(checking)return <div className="boot">{t("Loading FleetTrack BD…")}</div>;
+ if(!user)return <SignIn key={loginRole} initialRole={loginRole} onLogin={accept}/>;
+ return <Workspace key={user.id+':'+user.role} user={user} onLogout={clear}/>;
+}
+
+function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
+ const {t}=useLanguage();
+ const [data,setData]=useState<Overview>(blank);
  const [page,setPage]=useState<Page>('overview'),[dialog,setDialog]=useState<Dialog>(null),[selected,setSelected]=useState<string>('');
  const [error,setError]=useState(''),[flash,setFlash]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[nav,setNav]=useState(false);
  const [coords,setCoords]=useState<{latitude:number;longitude:number}|null>(null),[locationFeedback,setLocationFeedback]=useState('');
- const [loginRole,setLoginRole]=useState<Role>('dealer');
  const [vehicleCategory,setVehicleCategory]=useState<VehicleCategory|null>(null);
  const [vehicleFilter,setVehicleFilter]=useState<VehicleCategory|'all'>('all');
  const [connection,setConnection]=useState<'connecting'|'connected'|'offline'>('connecting');
  const [lastSynced,setLastSynced]=useState<Date|null>(null);
- useEffect(()=>{loadMe().then(x=>setUser(x.user)).catch(()=>{}).finally(()=>setChecking(false))},[]);
- async function refresh(){setLoading(true);try{setData(await loadOverview());setLastSynced(new Date());setError('')}catch(e){setError((e as Error).message)}finally{setLoading(false)}}
+ async function refresh(){setLoading(true);try{
+   const overview=await loadOverview();
+   if(overview.account?.id!==user.id||overview.account?.role!==user.role){onLogout(user.role);return;}
+   setData(overview);setLastSynced(new Date());setError('');
+ }catch(e){setError((e as Error).message)}finally{setLoading(false)}}
+ const allowedPages=rolePages(user.role);
+ const allowedDialogs=roleDialogs(user.role);
  useEffect(()=>{if(!user)return;void refresh();setConnection('connecting');let socket:Socket|undefined;
   try{socket=io(base||window.location.origin,{withCredentials:true,path:'/socket.io'});
     socket.on('connect',()=>setConnection('connected'));
@@ -112,12 +179,18 @@ export default function App(){
   const fallback=window.setInterval(()=>void refresh(),60000);
   return()=>{socket?.disconnect();window.clearInterval(fallback)};
  },[user?.id]);
- function navigate(p:Page){setPage(p);setNav(false);setDialog(null)}
- function open(d:Dialog,id=''){setSelected(id);if(d==='vehicle')setVehicleCategory(null);setCoords(null);setLocationFeedback('');setError('');setDialog(d)}
+ function navigate(p:Page){if(!allowedPages.has(p))return;setPage(p);setNav(false);setDialog(null)}
+ function open(d:Dialog,id=''){if(d&&!allowedDialogs.has(d))return;setSelected(id);if(d==='vehicle')setVehicleCategory(null);setCoords(null);setLocationFeedback('');setError('');setDialog(d)}
  function registerVehicle(category:VehicleCategory){open('vehicle');setVehicleCategory(category);}
  async function perform(fn:()=>Promise<unknown>,success:string){setBusy(true);setError('');try{await fn();setDialog(null);setFlash(success);await refresh();setTimeout(()=>setFlash(''),4800)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
- async function signOut(targetRole:Role='dealer'){await api('/auth/logout',{method:'POST'}).catch(()=>{});setUser(null);setLoginRole(targetRole);setConnection('connecting');setLastSynced(null);setData(blank);setPage('overview');setNav(false)}
- const dealer=user?.role==='dealer';
+ async function signOut(targetRole:Role=user.role){
+   if(busy)return;
+   setBusy(true);
+   try{await api('/auth/logout',{method:'POST'});onLogout(targetRole);}
+   catch(e){setError((e as Error).message);}
+   finally{setBusy(false);}
+ }
+ const dealer=user.role==='dealer';
  const unread=data.notifications.filter(n=>!n.is_read).length;
  const pendingRequests=data.requests.filter(r=>r.status==='pending').length;
  const pendingBookings=data.bookings.filter(b=>b.status==='pending').length;
@@ -152,7 +225,7 @@ export default function App(){
   serviceHub:{icon:<Wrench size={22}/>,description:'Manage every after-sales service from one place.'},
   guide: {icon:<CircleHelp size={22}/>, description: 'Learn how to use your workspace, step by step.'}
  };
- const title:Record<Page,string>={overview:'Overview',vehicles:dealer?'Vehicle inventory':'My vehicles',sales:'Sales & handovers',customers:'Customers',bookings:'Service bookings',roadside:'Roadside assistance',services:'Service history',centers:'Service centers',documents:'Documents & expiry',notifications:'Notifications',map:'Service locations',guide:'User Guide',sold:'Sold vehicles',earnings:'Earnings & revenue',registration:'Registration management',serviceHub:'Service management'};
+ const title:Record<Page,string>={overview:dealer?'Overview':'My dashboard',vehicles:dealer?'Vehicle inventory':'My vehicles',sales:'Sales & handovers',customers:'Customers',bookings:'Service bookings',roadside:'Roadside assistance',services:'Service history',centers:'Service centers',documents:'Documents & expiry',notifications:'Notifications',map:'Service locations',guide:'User Guide',sold:'Sold vehicles',earnings:'Earnings & revenue',registration:'Registration management',serviceHub:'Service management'};
  const pages:{key:Page;label:string;icon:ReactNode;flag?:number}[] = dealer?[
    {key:'overview',label:'Overview',icon:<LayoutDashboard size={18}/>},
    {key:'vehicles',label:'Vehicle inventory',icon:<CarFront size={18}/>},
@@ -179,7 +252,7 @@ export default function App(){
    {key:'map',label:'Find a workshop',icon:<MapPin size={18}/>},
    {key:'guide',label:'User Guide',icon:<CircleHelp size={18}/>}
   ];
- async function submitForm(e:FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);
+ async function submitForm(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!dialog||!allowedDialogs.has(dialog))return;const f=new FormData(e.currentTarget);
   const s=(k:string)=>String(f.get(k)||'').trim(),n=(k:string)=>s(k)===''?null:Number(s(k));
   switch(dialog){
    case 'customer':return perform(()=>post('/customers',{full_name:s('full_name'),email:s('email'),phone:s('phone'),password:s('password')}),'Customer account created');
@@ -203,9 +276,7 @@ export default function App(){
  function requestLocation(){if(!navigator.geolocation){setLocationFeedback(t('Browser location unavailable. Enter a road or landmark instead.'));return;}
   setLocationFeedback(t('Requesting permission…'));navigator.geolocation.getCurrentPosition(p=>{setCoords({latitude:p.coords.latitude,longitude:p.coords.longitude});setLocationFeedback(t('Location captured on your device. It will be shared only if you submit this roadside request.'))},()=>setLocationFeedback(t('Location unavailable or permission denied. Please enter an address.')),{timeout:10000});
  }
- if(checking)return <div className="boot">{t("Loading FleetTrack BD…")}</div>;
- if(!user)return <SignIn initialRole={loginRole} onLogin={setUser}/>;
- return <div className="app ft-themed-app" data-page={page}>
+ return <div className="app ft-themed-app" data-page={page} data-role={user.role}>
    {nav&&<button className="mobile-scrim" aria-label="Close navigation" onClick={()=>setNav(false)}/>}
    <aside className={'sidebar '+(nav?'shown':'')}>
      <SidebarFleetBackdrop/>
@@ -216,7 +287,7 @@ export default function App(){
    </aside>
    <div className="body">
      <AmbientParallax/>
-     <div className="topbar"><div className="topbar-start"><button className="mobile-menu" onClick={()=>setNav(true)} aria-label="Open menu"><Menu size={22}/></button><div className="ft-topbar-brand"><BrandLogo placement="topbar"/></div><div className="ft-page-title"><span className="ft-topbar-page-icon" aria-hidden="true">{pageVisuals[page].icon}</span><div><p className="breadcrumb">{t(dealer?'FleetTrack BD / Dealer workspace':'FleetTrack BD / Owner workspace')}</p><h1>{t(title[page])}</h1></div></div></div><div className="topbar-actions"><LanguageSwitch compact/><div className={'live-pill '+connection} title={connection==='connected'?'Real-time notifications connected':`Real-time channel ${connection}`}><span className="live-indicator"/>{t(connection==='connected'?'Live sync':connection==='connecting'?'Connecting':'Offline updates')}</div><button className="sync-button" onClick={()=>void refresh()} disabled={loading} aria-label="Refresh records" title={lastSynced?`Last synced ${lastSynced.toLocaleTimeString()}`:'Refresh records'}><RefreshCcw size={16}/></button><button className="workspace-switch" onClick={()=>void signOut(dealer?'customer':'dealer')} title="Sign out and choose the other workspace"><ArrowLeftRight size={15}/><span>{t(dealer?'Customer view':'Dealer view')}</span></button><span className="user-chip">{user.full_name.charAt(0).toUpperCase()}</span><span className="greeting">{user.full_name}</span><button className="alert-trigger" onClick={()=>navigate('notifications')} title="Notifications"><Bell size={19}/>{unread>0&&<b>{unread}</b>}</button></div></div>
+     <div className="topbar"><div className="topbar-start"><button className="mobile-menu" onClick={()=>setNav(true)} aria-label="Open menu"><Menu size={22}/></button><div className="ft-topbar-brand"><BrandLogo placement="topbar"/></div><div className="ft-page-title"><span className="ft-topbar-page-icon" aria-hidden="true">{pageVisuals[page].icon}</span><div><p className="breadcrumb">{t(dealer?'FleetTrack BD / Dealer workspace':'FleetTrack BD / Owner workspace')}</p><h1>{t(title[page])}</h1></div></div></div><div className="topbar-actions"><LanguageSwitch compact/><div className={'live-pill '+connection} title={connection==='connected'?'Real-time notifications connected':`Real-time channel ${connection}`}><span className="live-indicator"/>{t(connection==='connected'?'Live sync':connection==='connecting'?'Connecting':'Offline updates')}</div><button className="sync-button" onClick={()=>void refresh()} disabled={loading} aria-label="Refresh records" title={lastSynced?`Last synced ${lastSynced.toLocaleTimeString()}`:'Refresh records'}><RefreshCcw size={16}/></button><button className="workspace-switch" onClick={()=>void signOut(dealer?'customer':'dealer')} title="Sign out and choose the other workspace"><ArrowLeftRight size={15}/><span>{t(dealer?'Switch to customer login':'Switch to dealer login')}</span></button><span className="user-chip">{user.full_name.charAt(0).toUpperCase()}</span><span className="greeting">{user.full_name}</span><button className="alert-trigger" onClick={()=>navigate('notifications')} title="Notifications"><Bell size={19}/>{unread>0&&<b>{unread}</b>}</button></div></div>
      <main className="content content-enter" key={page}>
        {error&&!dialog&&<div className="error-notice"><AlertTriangle size={17}/>{error}<button onClick={()=>setError('')}><X size={16}/></button></div>}
        {flash&&<div className="success-notice"><CheckCircle2 size={18}/>{flash}</div>}
@@ -233,7 +304,8 @@ export default function App(){
            onCreate={action=>open(action)}/>}
        {dealer&&(page==='sold'||page==='earnings'||page==='registration'||page==='serviceHub')&&<DealerBusiness page={page} data={data} onNavigate={navigate} onRegistration={id=>open('registrationEdit',id)} onAddDocument={()=>open('document')} onSale={()=>open('sale')}/>}
        {page==='guide'&&<UserGuide dealer={dealer} onNavigate={destination=>{navigate(destination);window.scrollTo(0,0);}}/>}
-       {page==='overview'&&<>
+       {page==='overview'&&!dealer&&<CustomerDashboard data={data} user={user} navigate={navigate} open={open}/>}
+       {page==='overview'&&dealer&&<>
          <div className="page-intro dashboard-hero"><div className="hero-copy"><p className="eyebrow"><span className="glow-dot"/> {dealer?'DEALER COMMAND CENTER':'YOUR VEHICLE UNIVERSE'}</p><h2>{dealer?'Every mile, under control.':'Your journey. Beautifully managed.'}</h2><p>{dealer?'From showroom to service bay, your operations flow seamlessly.':'Everything your vehicle needs, all in one beautifully connected space.'}</p><div className="hero-chips"><span><ShieldCheck size={14}/>{t(" Verified records")}</span><span><Activity size={14}/>{t(" Service workflow")}</span></div></div><div className="hero-art" aria-hidden="true"><div className="hero-art-ring"/><div className="hero-art-core"><CarFront size={68} strokeWidth={1.2}/></div><span className="hero-art-chip top"><Wrench size={17}/></span><span className="hero-art-chip bottom"><MapPin size={17}/></span></div><div className="quick-actions">{dealer?<Button onClick={()=>open('vehicle')}><Plus size={16}/>{t(" Add vehicle")}</Button>:<Button variant="danger" onClick={()=>open('roadside')}><LifeBuoy size={16}/>{t(" Emergency help")}</Button>}</div></div>
          {dealer&&<DealerQuickView data={data} onNavigate={navigate}/>}
          <div className="metrics">
@@ -258,14 +330,13 @@ export default function App(){
          </div>
        </>}
        {page==='vehicles'&&<>
-         <VehicleTypePicker vehicles={data.vehicles} dealer={dealer} active={vehicleFilter}
-           onChoose={category=>dealer?registerVehicle(category):setVehicleFilter(category)}/>
-         <div className="ft-vehicle-filter" aria-label="Filter vehicle records">
+         {dealer&&<VehicleTypePicker vehicles={data.vehicles} dealer={true} active={vehicleFilter} onChoose={registerVehicle}/>}
+         {dealer&&<div className="ft-vehicle-filter" aria-label="Filter vehicle records">
            <span className="ft-vehicle-filter__label">{t("Filter saved records")}</span>
            <button type="button" aria-pressed={vehicleFilter==='all'} onClick={()=>setVehicleFilter('all')}>{t("All")} ({data.vehicles.length})</button>
            {vehicleCategories.map(type=><button type="button" key={type.id} aria-pressed={vehicleFilter===type.id}
              onClick={()=>setVehicleFilter(type.id)}>{t(type.id)} ({data.vehicles.filter(v=>v.category===type.id).length})</button>)}
-         </div>
+         </div>}
          <Pane title={dealer?'Vehicle inventory':'Vehicles registered to you'} sub="Records stored in PostgreSQL" right={dealer&&<Button onClick={()=>open('vehicle')}><Plus size={15}/>{t(" Add vehicle")}</Button>}>
          {visibleVehicles.length?<Table head={['Vehicle','Registration','Odometer','Service due','Status','Action']}>
            {visibleVehicles.map(v=><tr key={v.id}><td><strong>{v.make} {v.model}</strong><small>{v.category} · {v.year||'Year unspecified'}<br/>VIN {v.chassis_number}</small></td><td>{v.registration_number||'Not registered'}</td><td>{v.mileage.toLocaleString()} km</td><td><Badge status={dueFlag(v)}/><small>{v.next_service_date?`Date ${short(v.next_service_date)}`:v.next_service_mileage?`${v.next_service_mileage} km`:'Set schedule'}</small></td><td><Badge status={v.status}/>{v.reported_missing&&<small className="missing-flag">{t("Reported missing")}</small>}</td><td><div className="action-cluster">{dealer?<Button variant="muted" onClick={()=>open('mileage',v.id)}>{t("Odometer")}</Button>:<Button variant="muted" onClick={()=>open('consent',v.id)}>{t("GPS consent")}</Button>}<Button variant="muted" onClick={()=>toggleMissing(v)}>{v.reported_missing?'Clear report':'Report missing'}</Button></div></td></tr>)}
@@ -326,7 +397,7 @@ export default function App(){
      </main>
      <footer className="foot"><span>FLEETTRACK BD · {t(dealer?"Dealer workspace":"Owner workspace")}</span><span>{t("Internship implementation · PostgreSQL-backed prototype")}</span></footer>
    </div>
-   {dialog&&<div className="dialog-mask" onMouseDown={()=>!busy&&setDialog(null)}><div className="dialog" onMouseDown={e=>e.stopPropagation()}>
+   {dialog&&allowedDialogs.has(dialog)&&<div className="dialog-mask" onMouseDown={()=>!busy&&setDialog(null)}><div className="dialog" onMouseDown={e=>e.stopPropagation()}>
      <div className="dialog-top"><div><p className="eyebrow">FLEETTRACK BD</p><h2>{t(({registrationEdit:'Update registration number',package:'Add service pricing',vehicle:'Register vehicle',customer:'Create customer',sale:'Record vehicle sale',booking:'Book workshop service',bookingUpdate:'Update appointment',roadside:'Emergency roadside request',dispatch:'Manage roadside dispatch',center:'Add service center',technician:'Add technician',service:'Record completed servicing',document:'Record vehicle document',documentUpdate:'Renew / edit document',mileage:'Update odometer',consent:'Location sharing permission'} as Record<NonNullable<Dialog>,string>)[dialog])}</h2></div><button aria-label="Close" onClick={()=>setDialog(null)} disabled={busy}><X size={19}/></button></div>
      <form onSubmit={submitForm} className="dialog-form">
        {dialog==='customer'&&<><Field name="full_name" label="Customer name" required/><Field name="email" label="Email" type="email" required/><Field name="phone" label="Phone" required/><Field name="password" label="Temporary login password (10+ characters)" type="password" required/></>}
