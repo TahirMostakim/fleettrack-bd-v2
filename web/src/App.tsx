@@ -11,6 +11,7 @@ const MapPanel = lazy(() => import('./MapPanel').then(module => ({default: modul
 import {ScreenErrorBoundary} from './ScreenErrorBoundary';
 import {BrandLogo} from './BrandLogo';
 import {VehicleTypePicker, vehicleCategories, type VehicleCategory} from './VehicleTypePicker';
+import {PageJourney} from './PageJourney';
 import {api,post,patch,loadMe,loadOverview,base} from './api';
 import type {User,Overview,Vehicle,Booking,Roadside,Notice,Technician,Role} from './types';
 
@@ -194,6 +195,10 @@ export default function App(){
            <h2 id="ft-page-banner-title">{title[page]}</h2><p>{pageVisuals[page].description}</p></div>
          <span className="ft-page-banner__decoration" aria-hidden="true"><Sparkles size={34}/></span>
        </section>}
+       {page!=='overview'&&page!=='vehicles'&&
+         <PageJourney page={page} data={data} dealer={dealer}
+           onNavigate={destination=>navigate(destination)}
+           onCreate={action=>open(action)}/>}
        {page==='overview'&&<>
          <div className="page-intro dashboard-hero"><div className="hero-copy"><p className="eyebrow"><span className="glow-dot"/> {dealer?'DEALER COMMAND CENTER':'YOUR VEHICLE UNIVERSE'}</p><h2>{dealer?'Every mile, under control.':'Your journey. Beautifully managed.'}</h2><p>{dealer?'From showroom to service bay, your operations flow seamlessly.':'Everything your vehicle needs, all in one beautifully connected space.'}</p><div className="hero-chips"><span><ShieldCheck size={14}/> Verified records</span><span><Activity size={14}/> Service workflow</span></div></div><div className="hero-art" aria-hidden="true"><div className="hero-art-ring"/><div className="hero-art-core"><CarFront size={68} strokeWidth={1.2}/></div><span className="hero-art-chip top"><Wrench size={17}/></span><span className="hero-art-chip bottom"><MapPin size={17}/></span></div><div className="quick-actions">{dealer?<Button onClick={()=>open('vehicle')}><Plus size={16}/> Add vehicle</Button>:<Button variant="danger" onClick={()=>open('roadside')}><LifeBuoy size={16}/> Emergency help</Button>}</div></div>
          <div className="metrics">
