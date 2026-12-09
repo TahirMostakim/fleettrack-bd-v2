@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 // Keep the interactive map separate from the critical login and dashboard bundle.
 const MapPanel = lazy(() => import('./MapPanel').then(module => ({default: module.MapPanel})));
-const PremiumShowroom = lazy(() => import('./PremiumShowroom'));
 import {ScreenErrorBoundary} from './ScreenErrorBoundary';
 import {BrandLogo} from './BrandLogo';
 import {SidebarFleetBackdrop} from './SidebarFleetBackdrop';
@@ -82,7 +81,6 @@ export default function App(){
  const [loginRole,setLoginRole]=useState<Role>('dealer');
  const [vehicleCategory,setVehicleCategory]=useState<VehicleCategory|null>(null);
  const [vehicleFilter,setVehicleFilter]=useState<VehicleCategory|'all'>('all');
- const [showroomCategory,setShowroomCategory]=useState<VehicleCategory>('Car');
  const [connection,setConnection]=useState<'connecting'|'connected'|'offline'>('connecting');
  const [lastSynced,setLastSynced]=useState<Date|null>(null);
  useEffect(()=>{loadMe().then(x=>setUser(x.user)).catch(()=>{}).finally(()=>setChecking(false))},[]);
@@ -97,7 +95,7 @@ export default function App(){
   const fallback=window.setInterval(()=>void refresh(),60000);
   return()=>{socket?.disconnect();window.clearInterval(fallback)};
  },[user?.id]);
- function navigate(p:Page){setPage(p);setNav(false);setDialog(null);window.scrollTo({top:0,behavior:'instant'});}
+ function navigate(p:Page){setPage(p);setNav(false);setDialog(null)}
  function open(d:Dialog,id=''){setSelected(id);if(d==='vehicle')setVehicleCategory(null);setCoords(null);setLocationFeedback('');setError('');setDialog(d)}
  function registerVehicle(category:VehicleCategory){open('vehicle');setVehicleCategory(category);}
  async function perform(fn:()=>Promise<unknown>,success:string){setBusy(true);setError('');try{await fn();setDialog(null);setFlash(success);await refresh();setTimeout(()=>setFlash(''),4800)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
@@ -188,42 +186,11 @@ export default function App(){
      <div className="sidebar-bottom"><div className="system-note"><ShieldCheck size={16}/><span>Role-based access<br/><small>{dealer?'Dealer workspace':'Owner workspace'}</small></span></div><button className="sidebar-switch" onClick={()=>void signOut(dealer?'customer':'dealer')}><ArrowLeftRight size={17}/> Switch to {dealer?'customer':'dealer'} login</button><button onClick={()=>void signOut()}><LogOut size={17}/> Sign out</button></div>
    </aside>
    <div className="body">
-     <div className="ft-floating-nav-shell">
-       <header className="ft-floating-nav" aria-label="FleetTrack workspace navigation">
-         <button className="ft-floating-nav__menu" type="button" onClick={()=>setNav(true)}
-           aria-label="Open all navigation" title="Open navigation"><Menu size={18}/></button>
-         <button className="ft-floating-nav__brand" type="button" onClick={()=>navigate('overview')}
-           aria-label="Go to FleetTrack overview"><BrandLogo placement="sidebar"/></button>
-         <nav className="ft-floating-nav__links" aria-label="Primary pages">
-           {pages.map(item=><button type="button" key={item.key} aria-current={page===item.key?'page':undefined}
-             onClick={()=>navigate(item.key)} title={item.label}>
-             {item.icon}<span>{item.label}</span>
-           </button>)}
-         </nav>
-         <div className="ft-floating-nav__actions">
-           <span className={'ft-floating-nav__pulse '+connection}
-             title={connection==='connected'?'Realtime socket connected':'Realtime updates disconnected'}>
-             {connection==='connected'?'LIVE':'OFFLINE'}
-           </span>
-           <button className="ft-floating-nav__round" type="button" onClick={()=>navigate('notifications')}
-             title="Notifications" aria-label="View notifications"><Bell size={17}/>{unread>0&&<b>{unread}</b>}</button>
-           <button className="ft-floating-nav__switch" type="button" onClick={()=>void signOut(dealer?'customer':'dealer')}
-             title="Sign out and choose the other workspace">
-             <ArrowLeftRight size={16}/><span>{dealer?'Customer':'Dealer'} login</span>
-           </button>
-           <span className="ft-floating-nav__user" title={user.full_name}>{user.full_name.slice(0,1).toUpperCase()}</span>
-         </div>
-       </header>
-     </div>
      <div className="topbar"><div className="topbar-start"><button className="mobile-menu" onClick={()=>setNav(true)} aria-label="Open menu"><Menu size={22}/></button><div className="ft-topbar-brand"><BrandLogo placement="topbar"/></div><div className="ft-page-title"><span className="ft-topbar-page-icon" aria-hidden="true">{pageVisuals[page].icon}</span><div><p className="breadcrumb">FleetTrack BD / {dealer?'Dealer':'Owner'} workspace</p><h1>{title[page]}</h1></div></div></div><div className="topbar-actions"><div className={'live-pill '+connection} title={connection==='connected'?'Real-time notifications connected':`Real-time channel ${connection}`}><span className="live-indicator"/>{connection==='connected'?'Live sync':connection==='connecting'?'Connecting':'Offline'}</div><button className="sync-button" onClick={()=>void refresh()} disabled={loading} aria-label="Refresh records" title={lastSynced?`Last synced ${lastSynced.toLocaleTimeString()}`:'Refresh records'}><RefreshCcw size={16}/></button><button className="workspace-switch" onClick={()=>void signOut(dealer?'customer':'dealer')} title="Sign out and choose the other workspace"><ArrowLeftRight size={15}/><span>{dealer?'Customer':'Dealer'} view</span></button><span className="user-chip">{user.full_name.charAt(0).toUpperCase()}</span><span className="greeting">{user.full_name}</span><button className="alert-trigger" onClick={()=>navigate('notifications')} title="Notifications"><Bell size={19}/>{unread>0&&<b>{unread}</b>}</button></div></div>
      <main className="content content-enter" key={page}>
        {error&&!dialog&&<div className="error-notice"><AlertTriangle size={17}/>{error}<button onClick={()=>setError('')}><X size={16}/></button></div>}
        {flash&&<div className="success-notice"><CheckCircle2 size={18}/>{flash}</div>}
        {loading&&<div className="sync-caption">Synchronizing records…</div>}
-       <ScreenErrorBoundary context="showroom"><Suspense fallback={<div className="ft-showroom ft-showroom--loading" role="status">Loading FleetTrack 3D showroom…</div>}>
-         <PremiumShowroom page={page} data={data} dealer={dealer} category={showroomCategory}
-           onCategory={setShowroomCategory} onNavigate={navigate} onAction={action=>open(action)}/>
-       </Suspense></ScreenErrorBoundary>
        {page!=='overview'&&<section className="ft-page-banner" aria-labelledby="ft-page-banner-title">
          <div className="ft-page-banner__icon" aria-hidden="true">{pageVisuals[page].icon}</div>
          <div className="ft-page-banner__copy"><span className="ft-page-banner__kicker">{dealer?'DEALERSHIP WORKSPACE':'CUSTOMER WORKSPACE'} · FLEETTRACK BD</span>
@@ -235,6 +202,7 @@ export default function App(){
            onNavigate={destination=>navigate(destination)}
            onCreate={action=>open(action)}/>}
        {page==='overview'&&<>
+         <div className="page-intro dashboard-hero"><div className="hero-copy"><p className="eyebrow"><span className="glow-dot"/> {dealer?'DEALER COMMAND CENTER':'YOUR VEHICLE UNIVERSE'}</p><h2>{dealer?'Every mile, under control.':'Your journey. Beautifully managed.'}</h2><p>{dealer?'From showroom to service bay, your operations flow seamlessly.':'Everything your vehicle needs, all in one beautifully connected space.'}</p><div className="hero-chips"><span><ShieldCheck size={14}/> Verified records</span><span><Activity size={14}/> Service workflow</span></div></div><div className="hero-art" aria-hidden="true"><div className="hero-art-ring"/><div className="hero-art-core"><CarFront size={68} strokeWidth={1.2}/></div><span className="hero-art-chip top"><Wrench size={17}/></span><span className="hero-art-chip bottom"><MapPin size={17}/></span></div><div className="quick-actions">{dealer?<Button onClick={()=>open('vehicle')}><Plus size={16}/> Add vehicle</Button>:<Button variant="danger" onClick={()=>open('roadside')}><LifeBuoy size={16}/> Emergency help</Button>}</div></div>
          <div className="metrics">
            <div className="metric"><div className="metric-icon"><CarFront size={21}/></div><span>{dealer?'Total vehicles':'My vehicles'}</span><strong>{data.vehicles.length}</strong><small>{data.vehicles.filter(v=>v.status==='sold').length} sold</small></div>
            <div className="metric"><div className="metric-icon blue"><CalendarDays size={21}/></div><span>Service bookings</span><strong>{data.bookings.length}</strong><small>{pendingBookings} pending</small></div>
@@ -323,7 +291,7 @@ export default function App(){
          <ScreenErrorBoundary context="map"><Suspense fallback={<div className="mapbox" role="status" style={{display:'grid',placeItems:'center'}}>Loading service locations map…</div>}><MapPanel centers={data.centers} requests={data.requests}/></Suspense></ScreenErrorBoundary><p className="disclaimer"><ShieldCheck size={15}/> No live vehicle GPS feed is connected. Locations represent actual saved service-center coordinates or customer-shared assistance pins.</p>
        </Pane>}
      </main>
-     <footer className="foot"><span>FLEETTRACK BD · {dealer?'DEALERSHIP OPERATIONS':'OWNER WORKSPACE'}</span><span>Internship implementation · PostgreSQL-backed prototype</span></footer>
+     <footer className="foot"><span>FLEETTRACK BD · DEALERSHIP OPERATIONS</span><span>Internship implementation · PostgreSQL-backed prototype</span></footer>
    </div>
    {dialog&&<div className="dialog-mask" onMouseDown={()=>!busy&&setDialog(null)}><div className="dialog" onMouseDown={e=>e.stopPropagation()}>
      <div className="dialog-top"><div><p className="eyebrow">FLEETTRACK BD</p><h2>{({package:'Add service pricing',vehicle:'Register vehicle',customer:'Create customer',sale:'Record vehicle sale',booking:'Book workshop service',bookingUpdate:'Update appointment',roadside:'Emergency roadside request',dispatch:'Manage roadside dispatch',center:'Add service center',technician:'Add technician',service:'Record completed servicing',document:'Record vehicle document',documentUpdate:'Renew / edit document',mileage:'Update odometer',consent:'Location sharing permission'} as Record<NonNullable<Dialog>,string>)[dialog]}</h2></div><button aria-label="Close" onClick={()=>setDialog(null)} disabled={busy}><X size={19}/></button></div>

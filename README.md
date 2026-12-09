@@ -7,7 +7,6 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 | Layer | Technology |
 | --- | --- |
 | Frontend | React 19, TypeScript, Vite 6, Tailwind CSS 3, custom CSS |
-| 3D Showroom | Three.js with five interactive procedural vehicle models; 360° orbit, color preview and fullscreen |
 | Backend | Node.js, Express 5, TypeScript, Zod validation |
 | Database | PostgreSQL 16, SQL migrations and constraints |
 | Authentication | bcrypt password hashing, short-lived JWT in HTTP-only cookie, role authorization |
@@ -15,14 +14,6 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 | Maps | MapLibre GL JS and OpenFreeMap (OpenStreetMap-based vector tiles) |
 
 > **Node:** use Node.js 22.12+ or Node.js 24 LTS. We deliberately chose Vite **6** instead of Vite 8 to avoid the Rolldown native binding issue experienced in the earlier project.
-
-## Premium 3D Showroom (2026 update)
-
-The authenticated Dealer and Customer workspaces now use a **dark configurator-inspired layout**, rather than the old fixed desktop sidebar. It includes an original floating black top navigation, a large interactive vehicle scene, contextual side controls, paint swatches, role-aware business insights, a bottom action dock, five 3D category concepts (Car, Motorcycle, CNG, Truck, Bus) and new page-level workflow design.
-
-The 3D meshes are **original, stylized Three.js geometry**, not scanned Toyota models or photoreal manufacturer-approved assets. They are intentionally separate from actual saved car models and registration data. Swatch selection does not change stored vehicle data. See **[Premium 3D Master Blueprint](docs/PREMIUM_3D_BLUEPRINT.md)** for reference mapping, page architecture, asset checklist, real-vs-demo disclosures and licensing requirements for optional high-detail GLB models.
-
-A WebGL-capable browser is recommended for the 3D preview. Other business features and data are still available if 3D rendering is unavailable; animations are reduced when the operating system requests reduced motion.
 
 ## GitHub Codespaces — open the working login in one command
 
@@ -33,7 +24,6 @@ Use this when you are viewing the project through **GitHub Codespaces**, especia
 
 ```bash
 git pull origin main
-npm install
 npm run demo
 ```
 
