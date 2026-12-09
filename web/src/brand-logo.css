@@ -1,105 +1,153 @@
-
-/* FleetTrack BD original logo: unchanged artwork with CSS-only CC light effects. */
+/* Original FleetTrack BD logo — NO replacement artwork or card backdrop.
+   A small floating transparent mark with a real masked light sweep. */
 .ft-brand-logo {
+  --ft-logo-width: 158px;
   position: relative;
   isolation: isolate;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-block;
   box-sizing: border-box;
-  flex-shrink: 0;
+  flex: none;
+  width: var(--ft-logo-width);
   max-width: 100%;
-  padding: 5px;
-  border-radius: 18px;
-  overflow: hidden;
-  background: linear-gradient(140deg, rgba(254,255,255,.98) 0%, rgba(235,246,255,.97) 57%, rgba(241,255,247,.98) 100%);
-  border: 1px solid rgba(117,207,250,.40);
-  box-shadow: 0 4px 17px rgba(7,22,57,.22), 0 0 16px rgba(21,146,253,.14), 0 0 24px rgba(70,221,113,.09);
-  transition: transform .3s ease, box-shadow .3s ease, border-color .3s ease;
+  height: auto;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  vertical-align: middle;
+  transform-origin: 50% 50%;
+  animation: ftLogoFloat 4.2s ease-in-out infinite;
+  will-change: transform;
+  transition: filter .32s ease;
 }
-.ft-brand-logo--login { width: clamp(190px, 20vw, 280px); }
-.ft-brand-logo--sidebar { width: 204px; }
-.ft-brand-logo--topbar { width: 76px; padding: 2px; border-radius: 10px; }
+.ft-brand-logo--login { --ft-logo-width: 164px; }
+.ft-brand-logo--sidebar { --ft-logo-width: 147px; }
+.ft-brand-logo--topbar { --ft-logo-width: 62px; }
+
 .ft-brand-logo img {
   position: relative;
-  z-index: 2;
   display: block;
+  z-index: 2;
   width: 100%;
   height: auto;
   object-fit: contain;
-  /* Accent lighting follows the supplied transparent silhouette and wordmark. */
-  filter: drop-shadow(0 0 4px rgba(14,134,247,.30)) drop-shadow(0 0 8px rgba(37,227,98,.16));
-  transition: filter .35s ease, transform .35s ease;
+  user-select: none;
+  /* Brighten the *display* on a dark UI; source asset is unchanged. */
+  filter:
+    brightness(2.6) saturate(1.5)
+    drop-shadow(0 0 2px rgba(204,244,255,.8))
+    drop-shadow(0 0 8px rgba(0,165,255,.72))
+    drop-shadow(0 0 13px rgba(56,224,121,.3));
+  animation: ftLogoGlow 3.2s ease-in-out infinite;
+  transition: filter .35s ease;
 }
 .ft-brand-logo__ambient {
-  pointer-events: none;
   position: absolute;
-  z-index: 1;
-  inset: -19%;
+  pointer-events: none;
+  z-index: 0;
+  inset: -18% -13%;
+  border-radius: 50%;
   background:
-    radial-gradient(circle at 26% 45%, rgba(0,174,255,.19), transparent 39%),
-    radial-gradient(circle at 79% 47%, rgba(53,230,111,.18), transparent 37%);
-  filter: blur(14px);
-  animation: ftBrandBreath 5.5s ease-in-out infinite;
+    radial-gradient(ellipse at 34% 42%,rgba(0,179,255,.26),transparent 57%),
+    radial-gradient(ellipse at 69% 59%,rgba(64,234,115,.21),transparent 55%);
+  filter: blur(15px);
+  animation: ftLogoHalo 4.2s ease-in-out infinite;
 }
+/* Important: the moving shine is masked to the logo alpha, not a rectangle. */
 .ft-brand-logo__beam {
-  pointer-events: none;
   position: absolute;
+  pointer-events: none;
   z-index: 3;
-  top: -28%;
-  bottom: -28%;
-  left: -52%;
-  width: 28%;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.24), transparent);
-  transform: translateX(-145%) skewX(-18deg);
-  animation: ftBrandSweep 8s ease-in-out infinite;
+  inset: 0;
+  opacity: .98;
+  background: linear-gradient(
+    106deg,
+    transparent 35%,
+    rgba(187,245,255,.05) 43%,
+    rgba(240,254,255,.94) 49%,
+    rgba(48,222,255,.85) 52%,
+    transparent 61%
+  );
+  background-repeat: no-repeat;
+  background-size: 300% 100%;
+  background-position: 100% center;
+  -webkit-mask-image: url('/assets/fleettrack-logo.webp');
+  mask-image: url('/assets/fleettrack-logo.webp');
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
   mix-blend-mode: screen;
+  animation: ftLogoShine 3.6s linear infinite;
 }
-.ft-brand-logo:hover,
-.ft-brand-logo:focus-within {
-  transform: translateY(-2px) scale(1.015);
-  border-color: rgba(63,205,254,.64);
-  box-shadow: 0 8px 27px rgba(7,22,57,.24), 0 0 22px rgba(17,152,255,.34), 0 0 36px rgba(39,229,121,.22);
+.ft-brand-logo:hover {
+  animation-play-state: paused;
+  transform: translateY(-6px) rotate(-1deg) scale(1.065);
+  filter: drop-shadow(0 0 17px rgba(0,209,255,.38))
+          drop-shadow(0 0 19px rgba(59,248,120,.28));
 }
 .ft-brand-logo:hover img {
-  filter: drop-shadow(0 0 6px rgba(12,138,251,.46)) drop-shadow(0 0 12px rgba(39,227,108,.26));
+  filter:
+    brightness(3.0) saturate(1.6)
+    drop-shadow(0 0 3px rgba(231,254,255,.98))
+    drop-shadow(0 0 13px rgba(0,184,255,.85))
+    drop-shadow(0 0 18px rgba(51,246,110,.49));
 }
-@keyframes ftBrandBreath {
-  0%, 100% { opacity: .58; transform: scale(.97); }
-  50% { opacity: 1; transform: scale(1.035); }
+.ft-brand-logo:hover .ft-brand-logo__beam { animation-duration: 2s; }
+@keyframes ftLogoFloat {
+  0%,100% { transform: translate3d(0,0,0) rotate(-.7deg); }
+  50% { transform: translate3d(0,-10px,0) rotate(.8deg); }
 }
-@keyframes ftBrandSweep {
-  0%, 12% { transform: translateX(-145%) skewX(-18deg); opacity: 0; }
-  20% { opacity: .45; }
-  43%, 100% { transform: translateX(720%) skewX(-18deg); opacity: 0; }
+@keyframes ftLogoGlow {
+  0%,100% { opacity: .95; }
+  50% { opacity: 1; }
 }
-/* Replace the former synthetic car glyph/text branding with the supplied actual logo. */
+@keyframes ftLogoHalo {
+  0%,100% { opacity: .58; transform: scale(.94); }
+  50% { opacity: 1; transform: scale(1.13); }
+}
+@keyframes ftLogoShine {
+  0%,10% { background-position: 100% 50%; opacity: .1; }
+  20% { opacity: .95; }
+  60% { background-position: 0% 50%; opacity: .95; }
+  70%,100% { background-position: 0% 50%; opacity: .08; }
+}
+/* No big white tile, border or old wordmark in the login/header. */
 .login-brand.ft-brand-header {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 0 9px;
+  align-items: center;
   position: relative;
   z-index: 4;
-  display: flex;
-  align-items: flex-start;
-  gap: 0;
-  width: max-content;
-  max-width: 100%;
 }
 .sidebar .brand.ft-sidebar-brand {
   display: flex;
+  width: 100%;
   justify-content: center;
   align-items: center;
-  padding: 4px 0;
-  width: 100%;
+  padding: 6px 0 4px;
 }
 .ft-topbar-brand { display: none; }
-@media (max-width: 960px) {
+@media (max-width:960px) {
   .ft-topbar-brand { display: inline-flex; align-items: center; }
 }
-@media (max-width: 640px) {
-  .ft-brand-logo--login { width: 174px; padding: 4px; }
-  .ft-brand-logo--topbar { width: 63px; }
+@media (max-width:640px) {
+  .ft-brand-logo--login { --ft-logo-width: 125px; }
+  .ft-brand-logo--topbar { --ft-logo-width: 53px; }
   .ft-topbar-brand { margin-right: -8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ft-brand-logo__ambient, .ft-brand-logo__beam { animation: none; }
-  .ft-brand-logo, .ft-brand-logo img { transition: none; }
+  .ft-brand-logo,
+  .ft-brand-logo img,
+  .ft-brand-logo__ambient,
+  .ft-brand-logo__beam { animation: none !important; transition-duration: .01ms !important; }
+  .ft-brand-logo__beam { opacity: .25; }
 }
