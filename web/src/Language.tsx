@@ -159,7 +159,7 @@ const translations: Record<string,string> = {
 
 export function translate(value:string,language:Language='en'):string {
   if(language==='en')return value;
-  const match=value.match(/^(\\s*)(.*?)(\\s*)$/s);
+  const match=value.match(/^(\s*)(.*?)(\s*)$/s);
   const key=match?.[2]??value;
   const direct=translations[key];if(direct)return (match?.[1]??'')+direct+(match?.[3]??'');
   // Dynamic labels use normalised tokens; never translate user-entered strings.
