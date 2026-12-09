@@ -323,7 +323,7 @@ export default function App(){
          <ScreenErrorBoundary context="map"><Suspense fallback={<div className="mapbox" role="status" style={{display:'grid',placeItems:'center'}}>Loading service locations map…</div>}><MapPanel centers={data.centers} requests={data.requests}/></Suspense></ScreenErrorBoundary><p className="disclaimer"><ShieldCheck size={15}/> No live vehicle GPS feed is connected. Locations represent actual saved service-center coordinates or customer-shared assistance pins.</p>
        </Pane>}
      </main>
-     <footer className="foot"><span>FLEETTRACK BD · DEALERSHIP OPERATIONS</span><span>Internship implementation · PostgreSQL-backed prototype</span></footer>
+     <footer className="foot"><span>FLEETTRACK BD · {dealer?'DEALERSHIP OPERATIONS':'OWNER WORKSPACE'}</span><span>Internship implementation · PostgreSQL-backed prototype</span></footer>
    </div>
    {dialog&&<div className="dialog-mask" onMouseDown={()=>!busy&&setDialog(null)}><div className="dialog" onMouseDown={e=>e.stopPropagation()}>
      <div className="dialog-top"><div><p className="eyebrow">FLEETTRACK BD</p><h2>{({package:'Add service pricing',vehicle:'Register vehicle',customer:'Create customer',sale:'Record vehicle sale',booking:'Book workshop service',bookingUpdate:'Update appointment',roadside:'Emergency roadside request',dispatch:'Manage roadside dispatch',center:'Add service center',technician:'Add technician',service:'Record completed servicing',document:'Record vehicle document',documentUpdate:'Renew / edit document',mileage:'Update odometer',consent:'Location sharing permission'} as Record<NonNullable<Dialog>,string>)[dialog]}</h2></div><button aria-label="Close" onClick={()=>setDialog(null)} disabled={busy}><X size={19}/></button></div>
