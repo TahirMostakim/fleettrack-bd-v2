@@ -165,3 +165,14 @@ CREATE TABLE IF NOT EXISTS vehicle_checkins (
 -- Demo route identifiers are never actual GPS coordinates. Only local demo mode exposes them.
 ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS demo_route integer CHECK(demo_route BETWEEN 0 AND 17);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_demo_vehicle_route ON vehicles(demo_route) WHERE demo_route IS NOT NULL;
+
+-- Workshop job card: a booking may have a checked-in vehicle, assigned mechanic and quality check.
+ALTER TABLE technicians ADD COLUMN IF NOT EXISTS specialty text NOT NULL DEFAULT 'General maintenance';
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS technician_id uuid REFERENCES technicians(id);
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS checked_in_at timestamptz;
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS intake_mileage integer CHECK(intake_mileage>=0);
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS started_at timestamptz;
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS finished_at timestamptz;
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS quality_checked boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS unique_active_workshop_mechanic ON service_bookings(technician_id)
+  WHERE technician_id IS NOT NULL AND status NOT IN ('completed','cancelled');
