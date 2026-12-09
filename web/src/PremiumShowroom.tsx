@@ -63,15 +63,22 @@ export default function PremiumShowroom({page,data,dealer,category,onCategory,on
     map:{number:data.centers.filter(c=>c.latitude!=null&&c.longitude!=null).length,label:'Mapped service centers',detail:countText(data.requests.filter(r=>r.latitude!=null&&r.longitude!=null).length,'shared assistance pin')}
   };
   const metric=pageMetric[page];
-  const primary=dealer
-    ? page==='sales' ? {label:'Record sale',action:'sale' as const}
-    : page==='customers' ? {label:'Add customer',action:'customer' as const}
-    : page==='centers' ? {label:'Add workshop',action:'center' as const}
-    : page==='services' ? {label:'Record service',action:'service' as const}
-    : page==='documents' ? {label:'Add document',action:'document' as const}
-    : {label:'Register vehicle',action:'vehicle' as const}
-    : page==='roadside' ? {label:'Request roadside help',action:'roadside' as const}
-    : {label:'Book service',action:'booking' as const};
+  const primary: {label:string;action?:ShowroomAction} = dealer
+    ? page==='sales' ? {label:'Record sale',action:'sale'}
+    : page==='customers' ? {label:'Add customer',action:'customer'}
+    : page==='centers' ? {label:'Add workshop',action:'center'}
+    : page==='services' ? {label:'Record service',action:'service'}
+    : page==='documents' ? {label:'Add document',action:'document'}
+    : ['bookings','roadside','notifications','map'].includes(page) ? {label:'View '+(page==='roadside'?'dispatch queue':page==='map'?'location map':page==='bookings'?'appointments':'updates')}
+    : {label:'Register vehicle',action:'vehicle'}
+    : page==='roadside' ? {label:'Request roadside help',action:'roadside'}
+    : ['vehicles','documents','notifications','map','centers'].includes(page) ? {label:'View '+(page==='vehicles'?'my vehicles':page==='documents'?'my documents':page==='map'?'workshop map':page==='centers'?'service centers':'updates')}
+    : {label:'Book service',action:'booking'};
+  function runPrimary(){
+    if(primary.action){onAction(primary.action);return;}
+    const element=document.querySelector('.ft-journey, .ft-vehicle-picker, .metrics, .overview-columns, .pane');
+    element?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+  }
 
   return <section className={'ft-showroom ft-showroom--'+page} aria-label="FleetTrack interactive 3D showroom">
     <div className="ft-showroom__sky" aria-hidden="true"/>
@@ -153,8 +160,8 @@ export default function PremiumShowroom({page,data,dealer,category,onCategory,on
         <button type="button" onClick={()=>onNavigate('services')}><Wrench size={16}/> Service</button>
         <button type="button" onClick={()=>onNavigate('documents')}><FileText size={16}/> Documents</button>
         <button type="button" onClick={()=>onNavigate('map')}><MapPin size={16}/> Locations</button>
-        <button type="button" className="ft-showroom__dock-primary" onClick={()=>onAction(primary.action)}>
-          {primary.action==='roadside'?<LifeBuoy size={17}/>:primary.action==='booking'?<CalendarDays size={17}/>:<Plus size={17}/>}
+        <button type="button" className="ft-showroom__dock-primary" onClick={runPrimary}>
+          {primary.action==='roadside'?<LifeBuoy size={17}/>:primary.action==='booking'?<CalendarDays size={17}/>:primary.action?<Plus size={17}/>:<ClipboardList size={17}/>}
           {primary.label} <ArrowRight size={16}/>
         </button>
       </div>
