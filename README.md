@@ -15,6 +15,16 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 
 > **Node:** use Node.js 22.12+ or Node.js 24 LTS. We deliberately chose Vite **6** instead of Vite 8 to avoid the Rolldown native binding issue experienced in the earlier project.
 
+## December 2026 UI / Maps / language refinements
+
+- **Vehicle cards:** Car, Motorcycle, CNG, Truck and Bus category cards now use content-driven height so the count and bottom navigation button remain visible on smaller screens.
+- **Maps that degrade gracefully:** The interactive OpenFreeMap/MapLibre map remains available, but if map tiles fail (including some Codespaces environments), the **saved location directory still works**. Workshops and customer-shared roadside pins link to **Google Maps / Directions** without needing an embedded Google API key.
+- **Owner device location (opt-in):** Owners can explicitly ask the browser for their present location; that local view does **not** grant the dealer continuous vehicle tracking. Roadside request coordinates are sent only when a user explicitly submits the request.
+- **Language:** Persistent **EN / বাংলা** switch on the login screen and inside both account workspaces. Key navigation, main forms, major workflow panels and statuses are translated; some free-form text or secondary notification content may still be English.
+- **Audit:** See [Requirements & UX audit](docs/REQUIREMENTS_UX_AUDIT_2026-12-09.md) for the verified code features, incomplete integrations and remaining user/device testing.
+
+These changes preserve the existing dashboard/sidebar look and the PostgreSQL-backed dealer/customer business logic. They are **not** the discarded 3D showroom redesign.
+
 ## GitHub Codespaces — open the working login in one command
 
 Use this when you are viewing the project through **GitHub Codespaces**, especially if clicking Sign In showed `Request failed (500)`.
