@@ -10,6 +10,7 @@ import {
 const MapPanel = lazy(() => import('./MapPanel').then(module => ({default: module.MapPanel})));
 import {ScreenErrorBoundary} from './ScreenErrorBoundary';
 import {BrandLogo} from './BrandLogo';
+import {VehicleTypePicker, vehicleCategories, type VehicleCategory} from './VehicleTypePicker';
 import {api,post,patch,loadMe,loadOverview,base} from './api';
 import type {User,Overview,Vehicle,Booking,Roadside,Notice,Technician,Role} from './types';
 
@@ -76,6 +77,8 @@ export default function App(){
  const [error,setError]=useState(''),[flash,setFlash]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[nav,setNav]=useState(false);
  const [coords,setCoords]=useState<{latitude:number;longitude:number}|null>(null),[locationFeedback,setLocationFeedback]=useState('');
  const [loginRole,setLoginRole]=useState<Role>('dealer');
+ const [vehicleCategory,setVehicleCategory]=useState<VehicleCategory|null>(null);
+ const [vehicleFilter,setVehicleFilter]=useState<VehicleCategory|'all'>('all');
  const [connection,setConnection]=useState<'connecting'|'connected'|'offline'>('connecting');
  const [lastSynced,setLastSynced]=useState<Date|null>(null);
  useEffect(()=>{loadMe().then(x=>setUser(x.user)).catch(()=>{}).finally(()=>setChecking(false))},[]);
@@ -91,7 +94,8 @@ export default function App(){
   return()=>{socket?.disconnect();window.clearInterval(fallback)};
  },[user?.id]);
  function navigate(p:Page){setPage(p);setNav(false);setDialog(null)}
- function open(d:Dialog,id=''){setSelected(id);setCoords(null);setLocationFeedback('');setError('');setDialog(d)}
+ function open(d:Dialog,id=''){setSelected(id);if(d==='vehicle')setVehicleCategory(null);setCoords(null);setLocationFeedback('');setError('');setDialog(d)}
+ function registerVehicle(category:VehicleCategory){open('vehicle');setVehicleCategory(category);}
  async function perform(fn:()=>Promise<unknown>,success:string){setBusy(true);setError('');try{await fn();setDialog(null);setFlash(success);await refresh();setTimeout(()=>setFlash(''),4800)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  async function signOut(targetRole:Role='dealer'){await api('/auth/logout',{method:'POST'}).catch(()=>{});setUser(null);setLoginRole(targetRole);setConnection('connecting');setLastSynced(null);setData(blank);setPage('overview');setNav(false)}
  const dealer=user?.role==='dealer';
@@ -102,6 +106,7 @@ export default function App(){
  const activeRequests=data.requests.filter(r=>!['completed','cancelled'].includes(r.status));
  const now=new Date().toISOString().slice(0,10);
  const selectedVehicle=data.vehicles.find(v=>v.id===selected);
+ const visibleVehicles=vehicleFilter==='all'?data.vehicles:data.vehicles.filter(v=>v.category===vehicleFilter);
  async function toggleMissing(v:Vehicle){const next=!v.reported_missing;if(!window.confirm(next?`Report ${v.make} ${v.model} missing? This does NOT contact police or activate a GPS tracker.`:`Clear missing-vehicle report for ${v.make} ${v.model}?`))return;await perform(()=>patch(`/vehicles/${v.id}/missing`,{reported_missing:next}),next?'Missing-vehicle report recorded':'Report cleared');}
  const selectedRoadside=data.requests.find(r=>r.id===selected);
  const selectedBooking=data.bookings.find(b=>b.id===selected);
