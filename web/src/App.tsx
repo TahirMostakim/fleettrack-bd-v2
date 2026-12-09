@@ -228,7 +228,7 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
   serviceHub:{icon:<Wrench size={22}/>,description:'Manage every after-sales service from one place.'},
   guide: {icon:<CircleHelp size={22}/>, description: 'Learn how to use your workspace, step by step.'}
  };
- const title:Record<Page,string>={overview:dealer?'Overview':'My dashboard',vehicles:dealer?'Vehicle inventory':'My vehicles',sales:'Sales & handovers',customers:'Customers',bookings:'Service bookings',roadside:'Roadside assistance',services:'Service history',centers:'Service centers',documents:'Documents & expiry',notifications:'Notifications',map:'Service locations',guide:'User Guide',sold:'Sold vehicles',earnings:'Earnings & revenue',registration:'Registration management',serviceHub:'Service management'};
+ const title:Record<Page,string>={overview:dealer?'Overview':'My dashboard',vehicles:dealer?'Vehicle inventory':'My vehicles',sales:'Sales & handovers',customers:'Customers',bookings:'Service bookings',roadside:'Roadside assistance',services:'Service history',centers:'Service centers',documents:'Documents & expiry',notifications:'Notifications',map:dealer?'Fleet tracking map':'My vehicle locations',guide:'User Guide',sold:'Sold vehicles',earnings:'Earnings & revenue',registration:'Registration management',serviceHub:'Service management'};
  const pages:{key:Page;label:string;icon:ReactNode;flag?:number}[] = dealer?[
    {key:'overview',label:'Overview',icon:<LayoutDashboard size={18}/>},
    {key:'vehicles',label:'Vehicle inventory',icon:<CarFront size={18}/>},
@@ -243,7 +243,7 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
    {key:'services',label:'Service history',icon:<Wrench size={18}/>},
    {key:'centers',label:'Service centers',icon:<MapPin size={18}/>},
    {key:'documents',label:'Documents',icon:<FileText size={18}/>},
-   {key:'map',label:'Locations map',icon:<MapPin size={18}/>},
+   {key:'map',label:'Fleet tracking map',icon:<MapPin size={18}/>},
    {key:'guide',label:'User Guide',icon:<CircleHelp size={18}/>}]:[
    {key:'overview',label:'My dashboard',icon:<LayoutDashboard size={18}/>},
    {key:'vehicles',label:'My vehicles',icon:<CarFront size={18}/>},
@@ -252,7 +252,7 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
    {key:'services',label:'Service booklet',icon:<Wrench size={18}/>},
    {key:'documents',label:'My documents',icon:<FileText size={18}/>},
    {key:'centers',label:'Service centers',icon:<MapPin size={18}/>},
-   {key:'map',label:'Find a workshop',icon:<MapPin size={18}/>},
+   {key:'map',label:'My vehicle locations',icon:<MapPin size={18}/>},
    {key:'guide',label:'User Guide',icon:<CircleHelp size={18}/>}
   ];
  async function submitForm(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!dialog||!allowedDialogs.has(dialog))return;const f=new FormData(e.currentTarget);
