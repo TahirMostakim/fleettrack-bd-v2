@@ -1,0 +1,18 @@
+/* Native, accessible English / বাংলা switch. Preference is local to this browser. */
+.ft-auth-language {display:flex;justify-content:flex-end;margin:0 0 14px;}
+.ft-language-switch {display:inline-flex;align-items:center;gap:3px;padding:4px;border-radius:999px;
+  border:1px solid #dddaf2;background:#f0eff9;flex:none;}
+.ft-language-switch button {display:inline-flex;align-items:center;justify-content:center;min-width:41px;
+  min-height:30px;padding:6px 11px;cursor:pointer;color:#626080;font-weight:800;font-size:11px;
+  border-radius:999px;border:1px solid transparent;background:transparent;line-height:1.2;}
+.ft-language-switch button[aria-pressed=true] {background:#fff;color:#5544bf;border-color:#d8d1fa;
+  box-shadow:0 3px 9px #5543ad18;}
+.ft-language-switch button:hover {transform:translateY(-1px);}
+.ft-language-switch--compact {background:#f3f2fb;border-color:#e1ddf5;}
+.ft-language-switch--compact button {min-height:29px;min-width:30px;padding:6px 9px;}
+html[lang=bn] body {font-family:Inter, 'Noto Sans Bengali','Hind Siliguri','SolaimanLipi',system-ui,sans-serif;}
+html[lang=bn] .ft-vehicle-picker__heading h3 {letter-spacing:0;line-height:1.45;}
+html[lang=bn] .ft-page-banner h2,html[lang=bn] .topbar h1 {letter-spacing:0;line-height:1.35;}
+html[lang=bn] .sidebar .nav-links button {min-height:44px;}
+@media(max-width:830px){.ft-language-switch--compact button {font-size:10px;padding:5px 7px;}}
+@media(max-width:520px){.ft-language-switch--compact {padding:2px;}.ft-language-switch--compact button {padding:5px 6px;min-width:25px;}}
