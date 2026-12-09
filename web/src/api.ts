@@ -1,6 +1,9 @@
 import type { User,Overview } from './types';
 
 export const base = import.meta.env.VITE_API_URL || '';
+let accountKey:string|null=null;
+export function bindAccount(user:User|null){accountKey=user?user.id+':'+user.role:null;}
+export class ApiError extends Error { constructor(message:string,public status:number){super(message);} }
 
 function apiUnavailable(): string {
   return import.meta.env.DEV
@@ -10,11 +13,12 @@ function apiUnavailable(): string {
 
 export async function api<T>(path:string,options:RequestInit={}):Promise<T>{
   let response: Response;
+  const expected=path==='/auth/login'?null:accountKey;
   try {
     response = await fetch(`${base}/api${path}`, {
-      credentials:'include',
-      headers:{'Content-Type':'application/json',...options.headers},
-      ...options
+      ...options,
+      credentials:'include',cache:'no-store',
+      headers:{'Content-Type':'application/json',...(expected?{'X-FleetTrack-Account':expected}:{}),...options.headers}
     });
   } catch {
     throw new Error(apiUnavailable());
@@ -27,10 +31,11 @@ export async function api<T>(path:string,options:RequestInit={}):Promise<T>{
     ? await response.json().catch(()=>({}))
     : {};
   if (!response.ok) {
+    if(response.status===401&&expected&&accountKey===expected){bindAccount(null);window.dispatchEvent(new Event('fleettrack-session-ended'));}
     if (typeof body.error==='string') {
       if (response.status>=500 && import.meta.env.DEV)
         throw new Error(body.error+' Check your API/database terminal, or restart with npm run demo.');
-      throw new Error(body.error);
+      throw new ApiError(body.error,response.status);
     }
     if (response.status>=500) throw new Error(apiUnavailable());
     throw new Error(`Request failed (${response.status})`);
@@ -41,5 +46,5 @@ export async function api<T>(path:string,options:RequestInit={}):Promise<T>{
 }
 export const post=<T>(path:string,data:unknown)=>api<T>(path,{method:'POST',body:JSON.stringify(data)});
 export const patch=<T>(path:string,data:unknown)=>api<T>(path,{method:'PATCH',body:JSON.stringify(data)});
-export const loadOverview=()=>api<Overview>('/overview');
+export const loadOverview=()=>api<Overview & {account:{id:string;role:User['role']}}>('/overview');
 export const loadMe=()=>api<{user:User}>('/me');
