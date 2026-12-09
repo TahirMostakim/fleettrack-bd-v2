@@ -1,0 +1,105 @@
+
+/* FleetTrack BD original logo: unchanged artwork with CSS-only CC light effects. */
+.ft-brand-logo {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  max-width: 100%;
+  padding: 5px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(140deg, rgba(254,255,255,.98) 0%, rgba(235,246,255,.97) 57%, rgba(241,255,247,.98) 100%);
+  border: 1px solid rgba(117,207,250,.40);
+  box-shadow: 0 4px 17px rgba(7,22,57,.22), 0 0 16px rgba(21,146,253,.14), 0 0 24px rgba(70,221,113,.09);
+  transition: transform .3s ease, box-shadow .3s ease, border-color .3s ease;
+}
+.ft-brand-logo--login { width: clamp(190px, 20vw, 280px); }
+.ft-brand-logo--sidebar { width: 204px; }
+.ft-brand-logo--topbar { width: 76px; padding: 2px; border-radius: 10px; }
+.ft-brand-logo img {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  /* Accent lighting follows the supplied transparent silhouette and wordmark. */
+  filter: drop-shadow(0 0 4px rgba(14,134,247,.30)) drop-shadow(0 0 8px rgba(37,227,98,.16));
+  transition: filter .35s ease, transform .35s ease;
+}
+.ft-brand-logo__ambient {
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+  inset: -19%;
+  background:
+    radial-gradient(circle at 26% 45%, rgba(0,174,255,.19), transparent 39%),
+    radial-gradient(circle at 79% 47%, rgba(53,230,111,.18), transparent 37%);
+  filter: blur(14px);
+  animation: ftBrandBreath 5.5s ease-in-out infinite;
+}
+.ft-brand-logo__beam {
+  pointer-events: none;
+  position: absolute;
+  z-index: 3;
+  top: -28%;
+  bottom: -28%;
+  left: -52%;
+  width: 28%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.24), transparent);
+  transform: translateX(-145%) skewX(-18deg);
+  animation: ftBrandSweep 8s ease-in-out infinite;
+  mix-blend-mode: screen;
+}
+.ft-brand-logo:hover,
+.ft-brand-logo:focus-within {
+  transform: translateY(-2px) scale(1.015);
+  border-color: rgba(63,205,254,.64);
+  box-shadow: 0 8px 27px rgba(7,22,57,.24), 0 0 22px rgba(17,152,255,.34), 0 0 36px rgba(39,229,121,.22);
+}
+.ft-brand-logo:hover img {
+  filter: drop-shadow(0 0 6px rgba(12,138,251,.46)) drop-shadow(0 0 12px rgba(39,227,108,.26));
+}
+@keyframes ftBrandBreath {
+  0%, 100% { opacity: .58; transform: scale(.97); }
+  50% { opacity: 1; transform: scale(1.035); }
+}
+@keyframes ftBrandSweep {
+  0%, 12% { transform: translateX(-145%) skewX(-18deg); opacity: 0; }
+  20% { opacity: .45; }
+  43%, 100% { transform: translateX(720%) skewX(-18deg); opacity: 0; }
+}
+/* Replace the former synthetic car glyph/text branding with the supplied actual logo. */
+.login-brand.ft-brand-header {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  width: max-content;
+  max-width: 100%;
+}
+.sidebar .brand.ft-sidebar-brand {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 4px 0;
+  width: 100%;
+}
+.ft-topbar-brand { display: none; }
+@media (max-width: 960px) {
+  .ft-topbar-brand { display: inline-flex; align-items: center; }
+}
+@media (max-width: 640px) {
+  .ft-brand-logo--login { width: 174px; padding: 4px; }
+  .ft-brand-logo--topbar { width: 63px; }
+  .ft-topbar-brand { margin-right: -8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ft-brand-logo__ambient, .ft-brand-logo__beam { animation: none; }
+  .ft-brand-logo, .ft-brand-logo img { transition: none; }
+}
