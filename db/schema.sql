@@ -176,3 +176,27 @@ ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS finished_at timestamptz;
 ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS quality_checked boolean NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX IF NOT EXISTS unique_active_workshop_mechanic ON service_bookings(technician_id)
   WHERE technician_id IS NOT NULL AND status NOT IN ('completed','cancelled');
+
+ALTER TABLE technicians ADD COLUMN IF NOT EXISTS mobile_team boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS chat_messages (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), customer_id uuid NOT NULL REFERENCES users(id),
+ sender_id uuid NOT NULL REFERENCES users(id), body text NOT NULL CHECK(length(body) BETWEEN 1 AND 2000),
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_chat_customer ON chat_messages(customer_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS spare_parts (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), sku text NOT NULL UNIQUE, name text NOT NULL,
+ category text NOT NULL, vehicle_types text[] NOT NULL, compatibility text NOT NULL DEFAULT '',
+ price numeric(12,2) NOT NULL CHECK(price>=0), stock integer NOT NULL DEFAULT 0 CHECK(stock>=0),
+ active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS part_orders (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), customer_id uuid NOT NULL REFERENCES users(id),
+ part_id uuid NOT NULL REFERENCES spare_parts(id), quantity integer NOT NULL CHECK(quantity BETWEEN 1 AND 100),
+ unit_price numeric(12,2) NOT NULL CHECK(unit_price>=0), part_name text NOT NULL,
+ delivery_address text NOT NULL, contact_phone text NOT NULL, fitment_note text NOT NULL DEFAULT '',
+ status text NOT NULL CHECK(status IN ('requested','preorder','confirmed','dispatched','delivered','cancelled')),
+ stock_reserved boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_part_orders_owner ON part_orders(customer_id,created_at DESC);
