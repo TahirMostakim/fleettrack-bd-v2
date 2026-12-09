@@ -1,4 +1,4 @@
-import {Children, cloneElement, isValidElement, lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode} from 'react';
+import {Children, cloneElement, isValidElement, lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
 import {io, type Socket} from 'socket.io-client';
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowRight, Bell, CalendarDays, CarFront, Check,
@@ -155,6 +155,7 @@ export default function App(){
 function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
  const {t}=useLanguage();
  const [data,setData]=useState<Overview>(blank);
+ const mounted=useRef(true);
  const [page,setPage]=useState<Page>('overview'),[dialog,setDialog]=useState<Dialog>(null),[selected,setSelected]=useState<string>('');
  const [error,setError]=useState(''),[flash,setFlash]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[nav,setNav]=useState(false);
  const [coords,setCoords]=useState<{latitude:number;longitude:number}|null>(null),[locationFeedback,setLocationFeedback]=useState('');
@@ -164,12 +165,13 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
  const [lastSynced,setLastSynced]=useState<Date|null>(null);
  async function refresh(){setLoading(true);try{
    const overview=await loadOverview();
+   if(!mounted.current)return;
    if(overview.account?.id!==user.id||overview.account?.role!==user.role){onLogout(user.role);return;}
    setData(overview);setLastSynced(new Date());setError('');
  }catch(e){setError((e as Error).message)}finally{setLoading(false)}}
  const allowedPages=rolePages(user.role);
  const allowedDialogs=roleDialogs(user.role);
- useEffect(()=>{if(!user)return;void refresh();setConnection('connecting');let socket:Socket|undefined;
+ useEffect(()=>{mounted.current=true;void refresh();setConnection('connecting');let socket:Socket|undefined;
   try{socket=io(base||window.location.origin,{withCredentials:true,path:'/socket.io'});
     socket.on('connect',()=>setConnection('connected'));
     socket.on('disconnect',()=>setConnection('offline'));
@@ -177,7 +179,7 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
     socket.on('records:changed',()=>void refresh());
   }catch{setConnection('offline')}
   const fallback=window.setInterval(()=>void refresh(),60000);
-  return()=>{socket?.disconnect();window.clearInterval(fallback)};
+  return()=>{mounted.current=false;socket?.disconnect();window.clearInterval(fallback)};
  },[user?.id]);
  function navigate(p:Page){if(!allowedPages.has(p))return;setPage(p);setNav(false);setDialog(null)}
  function open(d:Dialog,id=''){if(d&&!allowedDialogs.has(d))return;setSelected(id);if(d==='vehicle')setVehicleCategory(null);setCoords(null);setLocationFeedback('');setError('');setDialog(d)}
@@ -186,7 +188,7 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
  async function signOut(targetRole:Role=user.role){
    if(busy)return;
    setBusy(true);
-   try{await api('/auth/logout',{method:'POST'});onLogout(targetRole);}
+   try{await api('/auth/logout',{method:'POST'});if(mounted.current)onLogout(targetRole);}
    catch(e){setError((e as Error).message);}
    finally{setBusy(false);}
  }
