@@ -313,6 +313,10 @@ const translations: Record<string,string> = {
   "Dates and mileage from saved service schedules":"সংরক্ষিত সার্ভিস শিডিউলের তারিখ ও মাইলেজ",
   "Requests and confirmed technician updates":"অনুরোধ ও নিশ্চিত টেকনিশিয়ান আপডেট",
   "Owner authorization and reliable location records":"মালিকের অনুমতি ও নির্ভরযোগ্য লোকেশন তথ্য",
+  "Browser location unavailable. Enter a road or landmark instead.":"ব্রাউজারের লোকেশন পাওয়া যাচ্ছে না। রাস্তা বা কাছের পরিচিত স্থানের নাম লিখুন।",
+  "Requesting permission…":"লোকেশনের অনুমতি চাওয়া হচ্ছে…",
+  "Location captured on your device. It will be shared only if you submit this roadside request.":"আপনার ডিভাইসে লোকেশন পাওয়া গেছে। রোডসাইড অনুরোধ জমা দিলেই শুধু শেয়ার হবে।",
+  "Location unavailable or permission denied. Please enter an address.":"লোকেশন পাওয়া যায়নি অথবা অনুমতি দেওয়া হয়নি। ঠিকানা লিখুন।",
 };
 
 export function translate(value:string,language:Language='en'):string {
