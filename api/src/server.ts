@@ -311,15 +311,19 @@ app.post('/api/technicians',requireDealer,async(req,res)=>{
 });
 app.post('/api/bookings',async(req,res)=>{
   const user=getId(req as AuthRequest);ensure(user.role==='customer',403,'Customer booking only');
-  const data=z.object({vehicle_id:idText,center_id:idText,service_type:inputText(),requested_date:dateInput,notes:z.string().default('')}).parse(req.body);
+  const data=z.object({vehicle_id:idText,center_id:idText,service_type:inputText(),requested_date:dateInput,requested_mileage:z.number().int().min(0).max(2147483647),notes:z.string().default('')}).parse(req.body);
   ensure(data.requested_date>=today(),400,'Booking date must not be in the past');
-  await vehicleAccess(data.vehicle_id,user);
-  const exists=(await query("SELECT 1 FROM service_bookings WHERE vehicle_id=$1 AND requested_date=$2 AND status NOT IN ('completed','cancelled')",[data.vehicle_id,data.requested_date])).rowCount;
-  ensure(!exists,409,'Active booking already exists for this vehicle and date');
-  const {rows}=await query(`INSERT INTO service_bookings(vehicle_id,customer_id,center_id,service_type,requested_date,notes)
-    VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,[data.vehicle_id,user.id,data.center_id,data.service_type,data.requested_date,data.notes]);
-  await notifyDealers(`booking:${rows[0].id}:new`,'New service booking',`Booking ${rows[0].id.slice(0,8)} requires confirmation.`);
-  broadcast();res.status(201).json(rows[0]);
+  const row=await transaction(async db=>{
+    const v=(await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE',[data.vehicle_id])).rows[0];
+    ensure(v&&v.customer_id===user.id&&v.status==='sold',403,'Choose your own purchased vehicle');
+    ensure(data.requested_mileage>=v.mileage,400,'Reported mileage cannot be lower than the recorded mileage');
+    const exists=(await db.query("SELECT id FROM service_bookings WHERE vehicle_id=$1 AND status NOT IN ('completed','cancelled')",[v.id])).rows[0];
+    ensure(!exists,409,'An open service booking already exists for this vehicle');
+    return (await db.query(`INSERT INTO service_bookings(vehicle_id,customer_id,center_id,service_type,requested_date,notes,requested_mileage)
+      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[v.id,user.id,data.center_id,data.service_type,data.requested_date,data.notes,data.requested_mileage])).rows[0];
+  });
+  await notifyDealers('booking:'+row.id+':new','New service booking','Booking '+row.id.slice(0,8)+' requires confirmation.');
+  broadcast([user.id]);res.status(201).json(row);
 });
 app.post('/api/workshop/intake',requireDealer,async(req,res)=>{
   const data=z.object({vehicle_id:idText,center_id:idText,service_type:inputText(),notes:z.string().default(''),intake_mileage:integer}).parse(req.body);
@@ -507,7 +511,7 @@ app.get('/api/roadside/:id/history',async(req,res)=>{
 });
 
 
-const partCategories=['Engine','Filters','Brakes','Electrical','Suspension','Tyres & wheels','Transmission','Lubricants','Body & lighting','Cooling'] as const;
+const partCategories=['Engine','Filters','Brakes','Electrical','Suspension','Tyres & wheels','Transmission','Lubricants','Body & lighting','Cooling','Air conditioning','Steering','Fuel system','Batteries','Accessories'] as const;
 app.get('/api/chat/contacts',async(req,res)=>{
  const user=getId(req as AuthRequest);
  res.json(user.role==='dealer'?(await query("SELECT id,full_name FROM users WHERE role='customer' ORDER BY full_name")).rows:[{id:user.id,full_name:'Dealership support'}]);
