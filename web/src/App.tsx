@@ -290,7 +290,44 @@ export default function App(){
      <div className="dialog-top"><div><p className="eyebrow">FLEETTRACK BD</p><h2>{({package:'Add service pricing',vehicle:'Register vehicle',customer:'Create customer',sale:'Record vehicle sale',booking:'Book workshop service',bookingUpdate:'Update appointment',roadside:'Emergency roadside request',dispatch:'Manage roadside dispatch',center:'Add service center',technician:'Add technician',service:'Record completed servicing',document:'Record vehicle document',documentUpdate:'Renew / edit document',mileage:'Update odometer',consent:'Location sharing permission'} as Record<NonNullable<Dialog>,string>)[dialog]}</h2></div><button aria-label="Close" onClick={()=>setDialog(null)} disabled={busy}><X size={19}/></button></div>
      <form onSubmit={submitForm} className="dialog-form">
        {dialog==='customer'&&<><Field name="full_name" label="Customer name" required/><Field name="email" label="Email" type="email" required/><Field name="phone" label="Phone" required/><Field name="password" label="Temporary login password (10+ characters)" type="password" required/></>}
-       {dialog==='vehicle'&&<><div className="form-two"><Field name="make" label="Manufacturer" required placeholder="Toyota"/><Field name="model" label="Model" required placeholder="Corolla"/></div><div className="form-two"><SelectField name="category" label="Category" required>{['Car','Motorcycle','CNG','Truck','Bus'].map(c=><option key={c}>{c}</option>)}</SelectField><Field name="year" label="Year" type="number" placeholder="2024"/></div><Field name="registration_number" label="Registration number (optional)"/><Field name="chassis_number" label="Chassis/VIN" required/><Field name="engine_number" label="Engine number" required/><Field name="mileage" label="Current mileage (km)" type="number" required min={0} defaultValue={0}/><div className="form-two"><Field name="service_interval_km" label="Verified service interval (km)" type="number" min={1} placeholder="Optional"/><Field name="service_interval_months" label="Verified interval (months)" type="number" min={1} placeholder="Optional"/></div><div className="form-two"><Field name="last_service_date" label="Last service date (optional)" type="date"/><Field name="last_service_mileage" label="Last service odometer (km)" type="number" min={0}/></div><Field name="cleaning_interval_days" label="Cleaning reminder (days, optional)" type="number" min={1}/><Field name="gps_device_id" label="GPS device ID (optional, no live feed connected)"/><p className="form-note">Leave intervals blank when the manufacturer schedule is unknown; no value will be invented.</p></>}
+       {dialog==='vehicle'&&(!vehicleCategory?
+         <><p className="ft-vehicle-wizard-intro">Step 1 of 2 — choose the type of vehicle you want to add. You will enter its actual manufacturer, model and documents next.</p>
+           <VehicleTypePicker compact dealer vehicles={data.vehicles} onChoose={setVehicleCategory}/></>:
+         <>
+           <div className="ft-vehicle-wizard-head">
+             <span className="ft-vehicle-wizard-head__icon" role="img" aria-label={vehicleCategory}>{vehicleCategories.find(item=>item.id===vehicleCategory)?.emblem}</span>
+             <div className="ft-vehicle-wizard-head__text"><strong>{vehicleCategory} registration</strong>
+               <span>Step 2 of 2 — enter the actual model, vehicle identity and optional service details.</span></div>
+             <button type="button" onClick={()=>setVehicleCategory(null)}>Change type</button>
+           </div>
+           <input type="hidden" name="category" value={vehicleCategory}/>
+           <p className="ft-vehicle-form-group">Vehicle model & identity</p>
+           <div className="form-two">
+             <Field name="make" label="Manufacturer / Brand" required placeholder={vehicleCategory==='Car'?'e.g. Toyota':vehicleCategory==='Motorcycle'?'e.g. Honda':vehicleCategory==='CNG'?'e.g. Bajaj':vehicleCategory==='Truck'?'e.g. Tata':'e.g. Hino'}/>
+             <Field name="model" label="Vehicle model" required placeholder="Enter exact model"/>
+           </div>
+           <div className="form-two">
+             <Field name="year" label="Model year (optional)" type="number" min={1950} placeholder="e.g. 2025"/>
+             <Field name="mileage" label="Current odometer (km)" type="number" min={0} required placeholder="Actual current mileage"/>
+           </div>
+           <Field name="registration_number" label="Registration number (optional)" placeholder="Registered number, if available"/>
+           <div className="form-two">
+             <Field name="chassis_number" label="Chassis/VIN number" required placeholder="As printed on vehicle documents"/>
+             <Field name="engine_number" label="Engine number" required placeholder="As printed on vehicle documents"/>
+           </div>
+           <p className="ft-vehicle-form-group">Maintenance & tracking (optional)</p>
+           <div className="form-two">
+             <Field name="service_interval_km" label="Verified service interval (km)" type="number" min={1} placeholder="If known"/>
+             <Field name="service_interval_months" label="Verified interval (months)" type="number" min={1} placeholder="If known"/>
+           </div>
+           <div className="form-two">
+             <Field name="last_service_date" label="Last service date" type="date"/>
+             <Field name="last_service_mileage" label="Odometer at last service (km)" type="number" min={0}/>
+           </div>
+           <Field name="cleaning_interval_days" label="Cleaning reminder (days)" type="number" min={1} placeholder="Optional"/>
+           <Field name="gps_device_id" label="Installed GPS device ID" placeholder="Optional — no live tracking feed is connected"/>
+           <p className="form-note">Only enter verified maintenance intervals. Leave unknown values blank—FleetTrack will not invent a schedule. The GPS device ID is a reference, not live GPS tracking.</p>
+         </>)}
        {dialog==='sale'&&<><SelectField name="vehicle_id" label="In-stock vehicle" required><option value="">{data.vehicles.some(v=>v.status==='in_stock')?'Select a vehicle':'No in-stock vehicles available'}</option>{opt(data.vehicles.filter(v=>v.status==='in_stock').map(v=>({id:v.id,label:`${v.make} ${v.model} · ${v.registration_number||v.chassis_number}`})))}</SelectField>{!data.vehicles.some(v=>v.status==='in_stock')&&<p className="field-help field-help--warning">There are no available vehicles to sell. Add a vehicle under Vehicle inventory first.</p>}<SelectField name="customer_id" label="Registered customer" required><option value="">{data.customers.length?'Select a customer':'No customers registered'}</option>{customerOptions}</SelectField>{!data.customers.length&&<p className="field-help field-help--warning">Register a customer under Customers before recording a sale.</p>}<Field name="invoice_number" label="Invoice number" required placeholder="e.g. INV-2026-001"/><Field name="sale_price" label="Sale price (BDT)" required type="number" min={0} placeholder="Enter sale amount in BDT"/><div className="form-two"><Field name="sold_at" label="Sale date" type="date" required defaultValue={now}/><Field name="delivered_at" label="Delivery date" type="date" defaultValue={now}/></div><p className="form-note">Ownership transfers without automatically granting dealer GPS access.</p></>}
        {dialog==='center'&&<><Field name="name" label="Service center name" required/><Field name="address" label="Address" required/><Field name="phone" label="Phone" required/><Field name="opening_hours" label="Opening hours" placeholder="Sat–Thu, 9 AM–6 PM"/><div className="form-two"><Field name="latitude" label="Latitude (optional)" type="number" step="any"/><Field name="longitude" label="Longitude (optional)" type="number" step="any"/></div></>}
        {dialog==='package'&&<><SelectField name="center_id" label="Service center" required><option value="">Choose center</option>{centerOptions}</SelectField><Field name="name" label="Service package name" required/><SelectField name="category" label="Vehicle category" required>{['Car','Motorcycle','CNG','Truck','Bus'].map(x=><option key={x}>{x}</option>)}</SelectField><div className="form-two"><Field name="labour_cost" label="Labour estimate (BDT)" type="number" min={0} required defaultValue={0}/><Field name="parts_estimate" label="Parts estimate (BDT)" type="number" min={0} required defaultValue={0}/></div><p className="form-note">These are dealer-configured estimates, not market-wide fixed charges.</p></>}
@@ -305,7 +342,7 @@ export default function App(){
        {dialog==='mileage'&&selectedVehicle&&<><p className="form-note">{selectedVehicle.make} {selectedVehicle.model}</p><Field name="mileage" label="Current odometer (km)" type="number" min={selectedVehicle.mileage} required defaultValue={selectedVehicle.mileage}/></>}
        {dialog==='consent'&&selectedVehicle&&<><p className="form-note">{selectedVehicle.make} {selectedVehicle.model}. Dealer location access requires your explicit authorization. No GPS provider is currently connected.</p><SelectField name="consent" label="Permit dealer access to connected GPS reports" defaultValue={String(selectedVehicle.gps_consent)}><option value="false">Do not permit</option><option value="true">Permit access</option></SelectField></>}
        {error&&<div className="form-error">{error}</div>}
-       <div className="form-actions"><Button variant="muted" onClick={()=>setDialog(null)} disabled={busy}>Cancel</Button><Button type="submit" disabled={busy}>{busy?'Saving…':'Save changes'}<ArrowRight size={15}/></Button></div>
+       <div className="form-actions"><Button variant="muted" onClick={()=>setDialog(null)} disabled={busy}>Cancel</Button>{(dialog!=='vehicle'||vehicleCategory)&&<Button type="submit" disabled={busy}>{busy?'Saving…':dialog==='vehicle'?'Register vehicle':'Save changes'}<ArrowRight size={15}/></Button>}</div>
      </form>
    </div></div>}
  </div>;
