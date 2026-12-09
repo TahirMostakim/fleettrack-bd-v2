@@ -25,6 +25,12 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 
 These changes preserve the existing dashboard/sidebar look and the PostgreSQL-backed dealer/customer business logic. They are **not** the discarded 3D showroom redesign.
 
+## Dealer / customer workspace isolation
+- The sign-in request includes the selected role. The API checks the actual database role before issuing a session cookie. The frontend verifies the cookie with /api/me before opening a workspace.
+- Each authenticated account mounts a fresh workspace. Customer dashboard shows owned vehicles, appointments, documents and help; dealer-only pages and forms are unavailable to customers. Each authenticated API request checks the current database role and expected account.
+- Old session cookies are intentionally invalidated once by this update. Login again using the appropriate account. One browser profile shares cookies between tabs; use a separate browser profile or private window to test both roles simultaneously.
+- Existing accounts retain their roles. If a demo account has an incorrect role, inspect the database before changing it; no existing accounts are automatically promoted.
+
 ## Research implementation: owner check-ins and automated reminders
 
 - Owners can enable permission in My vehicles, explicitly share their current phone location, and remove it or revoke permission. The latest check-in replaces the old one, expires after 24 hours, and appears on the map and in Google Maps. It is a phone location, not a verified vehicle location or live tracker. Dealers cannot initiate check-ins.
