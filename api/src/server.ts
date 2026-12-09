@@ -305,8 +305,8 @@ app.post('/api/packages',requireDealer,async(req,res)=>{
   broadcast();res.status(201).json(rows[0]);
 });
 app.post('/api/technicians',requireDealer,async(req,res)=>{
-  const data=z.object({name:inputText(),phone:inputText(),center_id:idText,categories:z.array(category).min(1),specialty:z.string().trim().max(120).default('General maintenance')}).parse(req.body);
-  const {rows}=await query('INSERT INTO technicians(name,phone,center_id,categories,specialty) VALUES($1,$2,$3,$4,$5) RETURNING *',[data.name,data.phone,data.center_id,data.categories,data.specialty]);
+  const data=z.object({name:inputText(),phone:inputText(),center_id:idText,categories:z.array(category).min(1),specialty:z.string().trim().max(120).default('General maintenance'),mobile_team:z.boolean().default(false)}).parse(req.body);
+  const {rows}=await query('INSERT INTO technicians(name,phone,center_id,categories,specialty,mobile_team) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',[data.name,data.phone,data.center_id,data.categories,data.specialty,data.mobile_team]);
   broadcast();res.status(201).json(rows[0]);
 });
 app.post('/api/bookings',async(req,res)=>{
@@ -356,7 +356,7 @@ app.patch('/api/bookings/:id',requireDealer,async(req,res)=>{
     if(technician&&!['completed','cancelled'].includes(data.status)){
       ensure(checkedIn,400,'Check in the vehicle before assigning a mechanic');
       const t=(await db.query('SELECT * FROM technicians WHERE id=$1 FOR UPDATE',[technician])).rows[0];
-      ensure(t&&t.enabled&&t.center_id===current.center_id&&t.categories.includes(v.category),400,'Select an available mechanic at this workshop who supports the vehicle');
+      ensure(t&&t.enabled&&(!t.mobile_team||technician===current.technician_id)&&t.center_id===current.center_id&&t.categories.includes(v.category),400,'Select an available mechanic at this workshop who supports the vehicle');
       const busy=(await db.query(`SELECT id FROM service_bookings WHERE technician_id=$1 AND id<>$2 AND status NOT IN ('completed','cancelled')
         UNION ALL SELECT id FROM roadside_requests WHERE technician_id=$1 AND status NOT IN ('completed','cancelled')`,[technician,current.id])).rows[0];
       ensure(!busy,409,'Mechanic already assigned to another job');
@@ -418,11 +418,12 @@ app.patch('/api/roadside/:id',requireDealer,async(req,res)=>{
   const outcome=await transaction(async db=>{
     const current=(await db.query('SELECT * FROM roadside_requests WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];ensure(current,404,'Request not found');
     ensure(validTransition(roadsideTransitions,current.status,data.status),409,'Invalid roadside status transition');
-    const tech=data.technician_id===undefined?current.technician_id:data.technician_id;
-    if(data.status==='assigned')ensure(tech,400,'Assign a technician');
-    if(['pending','accepted'].includes(data.status))ensure(!tech,400,'Assign a technician only when changing status to Assigned');
+    ensure(!['completed','cancelled'].includes(current.status),409,'Closed roadside jobs cannot be changed');
+    // Accepting a request does not reserve a team. Assignment is a separate stage.
+    const tech=['pending','accepted'].includes(data.status)?null:['completed','cancelled'].includes(data.status)?current.technician_id:data.technician_id===undefined?current.technician_id:data.technician_id;
+    if(['assigned','on_the_way','arrived'].includes(data.status))ensure(tech,400,'Select a mobile team before proceeding');
     if(tech && !['completed','cancelled'].includes(data.status)){
-      const t=(await db.query('SELECT * FROM technicians WHERE id=$1 FOR UPDATE',[tech])).rows[0];ensure(t&&t.enabled,400,'Technician unavailable');
+      const t=(await db.query('SELECT * FROM technicians WHERE id=$1 FOR UPDATE',[tech])).rows[0];ensure(t&&t.enabled&&(t.mobile_team||tech===current.technician_id),400,'Mobile team unavailable');
       const v=(await db.query('SELECT category FROM vehicles WHERE id=$1',[current.vehicle_id])).rows[0];
       ensure(t.categories.includes(v.category),400,'Technician does not support this vehicle category');
       const busy=(await db.query("SELECT id FROM roadside_requests WHERE technician_id=$1 AND id<>$2 AND status NOT IN ('completed','cancelled')",[tech,current.id])).rows[0];
@@ -503,6 +504,79 @@ app.get('/api/roadside/:id/history',async(req,res)=>{
   const user=getId(req as AuthRequest);const r=(await query('SELECT * FROM roadside_requests WHERE id=$1',[req.params.id])).rows[0];
   ensure(r,404,'Request not found');ensure(user.role==='dealer'||r.customer_id===user.id,403,'Not authorized');
   res.json((await query('SELECT * FROM roadside_status_history WHERE request_id=$1 ORDER BY changed_at',[r.id])).rows);
+});
+
+
+const partCategories=['Engine','Filters','Brakes','Electrical','Suspension','Tyres & wheels','Transmission','Lubricants','Body & lighting','Cooling'] as const;
+app.get('/api/chat/contacts',async(req,res)=>{
+ const user=getId(req as AuthRequest);
+ res.json(user.role==='dealer'?(await query("SELECT id,full_name FROM users WHERE role='customer' ORDER BY full_name")).rows:[{id:user.id,full_name:'Dealership support'}]);
+});
+async function chatCustomer(user:Identity,value:unknown){
+ const id=user.role==='customer'?user.id:idText.parse(value);
+ ensure(user.role==='dealer'||value===undefined||value===user.id,403,'Not your conversation');
+ ensure((await query("SELECT id FROM users WHERE id=$1 AND role='customer'",[id])).rows[0],404,'Customer not found');
+ return id;
+}
+app.get('/api/chat/:customerId',async(req,res)=>{
+ const user=getId(req as AuthRequest),customer=await chatCustomer(user,req.params.customerId);
+ const rows=(await query(`SELECT m.id,m.customer_id,m.sender_id,m.body,m.created_at,u.full_name AS sender_name,u.role AS sender_role
+ FROM chat_messages m JOIN users u ON u.id=m.sender_id WHERE m.customer_id=$1 ORDER BY m.created_at DESC,m.id DESC LIMIT 200`,[customer])).rows;
+ res.json(rows.reverse());
+});
+app.post('/api/chat/:customerId',async(req,res)=>{
+ const user=getId(req as AuthRequest),customer=await chatCustomer(user,req.params.customerId);
+ const body=z.object({body:z.string().trim().min(1).max(2000)}).parse(req.body).body;
+ const row=(await query('INSERT INTO chat_messages(customer_id,sender_id,body) VALUES($1,$2,$3) RETURNING *',[customer,user.id,body])).rows[0];
+ // Only the conversation owner and the dealership room receive this event.
+ io.to('user:'+customer).to('dealers').emit('chat:changed',{customer_id:customer});
+ res.status(201).json(row);
+});
+app.get('/api/parts',async(req,res)=>{
+ const user=getId(req as AuthRequest);
+ const parts=(await query("SELECT * FROM spare_parts WHERE active OR $1='dealer' ORDER BY category,name",[user.role])).rows;
+ const orders=(await query(`SELECT o.*,u.full_name AS customer_name,p.sku FROM part_orders o JOIN users u ON u.id=o.customer_id JOIN spare_parts p ON p.id=o.part_id WHERE $1='dealer' OR o.customer_id=$2 ORDER BY o.created_at DESC`,[user.role,user.id])).rows;
+ res.json({parts,orders});
+});
+const partInput=z.object({sku:z.string().trim().min(1).max(60),name:z.string().trim().min(1).max(160),category:z.enum(partCategories),vehicle_types:z.array(category).min(1),compatibility:z.string().max(400).default(''),price:price.max(100000000),stock:integer.max(1000000)});
+app.post('/api/parts',requireDealer,async(req,res)=>{
+ const d=partInput.parse(req.body);
+ const row=(await query('INSERT INTO spare_parts(sku,name,category,vehicle_types,compatibility,price,stock) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[d.sku,d.name,d.category,d.vehicle_types,d.compatibility,d.price,d.stock])).rows[0];
+ io.emit('parts:changed');res.status(201).json(row);
+});
+app.patch('/api/parts/:id',requireDealer,async(req,res)=>{
+ const d=z.object({stock:integer.max(1000000),price:price.max(100000000),active:z.boolean()}).parse(req.body);
+ const row=(await query('UPDATE spare_parts SET stock=$2,price=$3,active=$4 WHERE id=$1 RETURNING *',[idText.parse(req.params.id),d.stock,d.price,d.active])).rows[0];
+ ensure(row,404,'Part not found');io.emit('parts:changed');res.json(row);
+});
+app.post('/api/part-orders',async(req,res)=>{
+ const user=getId(req as AuthRequest);ensure(user.role==='customer',403,'Customer orders only');
+ const d=z.object({part_id:idText,quantity:z.number().int().min(1).max(100),delivery_address:z.string().trim().min(8).max(500),contact_phone:z.string().trim().regex(/^\\+?[0-9 ()-]{7,24}$/),fitment_note:z.string().trim().min(3).max(400),allow_preorder:z.boolean().default(false)}).parse(req.body);
+ const row=await transaction(async db=>{
+  const p=(await db.query('SELECT * FROM spare_parts WHERE id=$1 FOR UPDATE',[d.part_id])).rows[0];ensure(p&&p.active,404,'Part unavailable');
+  const available=p.stock>=d.quantity;ensure(available||d.allow_preorder,409,'Insufficient stock. Select preorder to continue.');
+  if(available)await db.query('UPDATE spare_parts SET stock=stock-$2 WHERE id=$1',[p.id,d.quantity]);
+  return (await db.query(`INSERT INTO part_orders(customer_id,part_id,quantity,unit_price,part_name,delivery_address,contact_phone,fitment_note,status,stock_reserved) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,[user.id,p.id,d.quantity,p.price,p.name,d.delivery_address,d.contact_phone,d.fitment_note,available?'requested':'preorder',available])).rows[0];
+ });io.emit('parts:changed');res.status(201).json(row);
+});
+app.patch('/api/part-orders/:id',async(req,res)=>{
+ const user=getId(req as AuthRequest),id=idText.parse(req.params.id);
+ const d=z.object({status:z.enum(['confirmed','dispatched','delivered','cancelled'])}).parse(req.body);
+ const row=await transaction(async db=>{
+  const o=(await db.query('SELECT * FROM part_orders WHERE id=$1 FOR UPDATE',[id])).rows[0];ensure(o,404,'Order not found');ensure(user.role==='dealer'||o.customer_id===user.id,403,'Not your order');
+  ensure(user.role==='dealer'||(d.status==='cancelled'&&['requested','preorder'].includes(o.status)),403,'Dealer handles fulfillment');
+  const transitions:Record<string,string[]>={requested:['confirmed','cancelled'],preorder:['confirmed','cancelled'],confirmed:['dispatched','cancelled'],dispatched:['delivered'],delivered:[],cancelled:[]};
+  ensure(transitions[o.status]?.includes(d.status),409,'Invalid order transition');
+  let reserved=o.stock_reserved;
+  if(d.status==='confirmed'&&!reserved){
+   const p=(await db.query('SELECT * FROM spare_parts WHERE id=$1 FOR UPDATE',[o.part_id])).rows[0];ensure(p.stock>=o.quantity,409,'Restock this part before confirming the preorder');
+   await db.query('UPDATE spare_parts SET stock=stock-$2 WHERE id=$1',[o.part_id,o.quantity]);reserved=true;
+  }
+  if(d.status==='cancelled'&&reserved){await db.query('UPDATE spare_parts SET stock=stock+$2 WHERE id=$1',[o.part_id,o.quantity]);reserved=false;}
+  const updated=(await db.query('UPDATE part_orders SET status=$2,stock_reserved=$3,updated_at=now() WHERE id=$1 RETURNING *',[id,d.status,reserved])).rows[0];
+  await notice(o.customer_id,'part:'+id+':'+d.status,'Parts order updated',o.part_name+' — '+d.status,db);
+  return updated;
+ });io.emit('parts:changed');broadcast([row.customer_id]);res.json(row);
 });
 
 io.use(async(socket,next)=>{
