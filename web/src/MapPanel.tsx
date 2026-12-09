@@ -1,15 +1,11 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
-import * as maplibregl from 'maplibre-gl';
+import {useMemo, useState} from 'react';
+import {RasterFleetMap,type Place,type Coordinates} from './RasterFleetMap';
 import {ExternalLink, LocateFixed, Map, MapPin, Navigation, Search, ShieldCheck} from 'lucide-react';
-import 'maplibre-gl/dist/maplibre-gl.css';
 import './map-panel.css';
-import type {Center,Roadside,VehicleCheckin} from './types';
+import './fleet-raster.css';
+import type {Center,Roadside,VehicleCheckin,Vehicle} from './types';
 import {useLanguage} from './Language';
 
-type Coordinates={lat:number;lng:number};
-type Place={id:string;lat:number;lng:number;kind:'workshop'|'roadside'|'checkin';title:string;subtitle:string};
-const STYLE='https://tiles.openfreemap.org/styles/liberty';
-const DHAKA={lat:23.7806,lng:90.4074};
 
 function valid(lat:number|null,lng:number|null){
   return lat!=null&&lng!=null&&Number.isFinite(Number(lat))&&Number.isFinite(Number(lng))&&
@@ -21,55 +17,13 @@ const mapsUrl=(lat:number,lng:number)=>
 const directionsUrl=(lat:number,lng:number)=>
   'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(lat+','+lng);
 
-function MapCanvas({places,focus,onError,onReady}:{places:Place[];focus:Coordinates|null;onError:()=>void;onReady:()=>void;}){
-  const root=useRef<HTMLDivElement>(null);
-  const {t}=useLanguage();
-  const stable=JSON.stringify({places,focus});
-  useEffect(()=>{
-    if(!root.current)return;
-    let map:maplibregl.Map|undefined;let disposed=false;
-    const markers:maplibregl.Marker[]=[];
-    try{
-      const initial=focus??places[0]??DHAKA;
-      map=new maplibregl.Map({container:root.current,style:STYLE,
-        center:[initial.lng,initial.lat],zoom:11,attributionControl:false});
-      map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-left');
-      map.addControl(new maplibregl.AttributionControl({
-        compact:false,customAttribution:'© OpenStreetMap contributors · © OpenFreeMap'
-      }),'bottom-right');
-      map.on('load',()=>{
-        if(disposed||!map)return;
-        onReady();
-        for(const point of places){
-          const card=document.createElement('div');
-          const title=document.createElement('strong');title.textContent=point.title;
-          const subtitle=document.createElement('p');subtitle.textContent=point.subtitle;
-          const link=document.createElement('a');link.href=mapsUrl(point.lat,point.lng);link.target='_blank';link.rel='noopener noreferrer';
-          link.textContent='Google Maps';
-          card.append(title,subtitle,link);
-          markers.push(new maplibregl.Marker({color:point.kind==='workshop'?'#297cc4':point.kind==='checkin'?'#19b88d':'#ee7b48'})
-            .setLngLat([point.lng,point.lat])
-            .setPopup(new maplibregl.Popup({offset:22}).setDOMContent(card)).addTo(map));
-        }
-        if(focus) markers.push(new maplibregl.Marker({color:'#19b88d'}).setLngLat([focus.lng,focus.lat]).addTo(map));
-        if(!focus&&places.length>1){
-          const bounds=new maplibregl.LngLatBounds();
-          for(const p of places)bounds.extend([p.lng,p.lat]);
-          map.fitBounds(bounds,{padding:48,maxZoom:14,duration:0});
-        }
-      });
-      map.on('error',(event)=>{console.warn('Map tiles blocked/unavailable',event.error);if(!disposed)onError();});
-    }catch(err){console.warn('Map display could not initialize',err);onError();}
-    return()=>{disposed=true;for(const marker of markers)marker.remove();map?.remove();};
-  },[stable]);
-  return <div ref={root} className="ft-map-canvas" aria-label={t('Interactive map')}/>;
-}
-
-export function MapPanel({centers,requests=[],checkins=[]}:{centers:Center[];requests?:Roadside[];checkins?:VehicleCheckin[]}){
+export function MapPanel({centers,requests=[],checkins=[],vehicles=[],dealer}:{centers:Center[];requests?:Roadside[];checkins?:VehicleCheckin[];vehicles?:Vehicle[];dealer:boolean}){
   const {t}=useLanguage();
   const [mode,setMode]=useState<'map'|'list'>('map');
-  const [hasError,setHasError]=useState(false);
-  const [mapReady,setMapReady]=useState(false);
+  const [moving,setMoving]=useState(true);
+  const [category,setCategory]=useState('all');
+  const demo=vehicles.filter(v=>v.demo_route!=null);
+  const tracked=demo.filter(v=>category==='all'||v.category===category);
   const [myPosition,setMyPosition]=useState<Coordinates|null>(null);
   const [geolocationStatus,setGeolocationStatus]=useState('');
   const [query,setQuery]=useState('');
@@ -105,7 +59,7 @@ export function MapPanel({centers,requests=[],checkins=[]}:{centers:Center[];req
   return <section className="ft-map-experience" aria-label={t('Saved locations')}>
     <div className="ft-map-controls">
       <div className="ft-map-tabs" role="group" aria-label={t('Interactive map')}>
-        <button type="button" aria-pressed={mode==='map'} onClick={()=>{setMode('map');setHasError(false);setMapReady(false);}}>
+        <button type="button" aria-pressed={mode==='map'} onClick={()=>{setMode('map');}}>
           <Map size={16}/>{t('Interactive map')}</button>
         <button type="button" aria-pressed={mode==='list'} onClick={()=>setMode('list')}>
           <MapPin size={16}/>{t('Location directory')} ({places.length})</button>
@@ -123,15 +77,13 @@ export function MapPanel({centers,requests=[],checkins=[]}:{centers:Center[];req
     </div>}
     {geolocationStatus&&<p className="ft-map-geolocation-error" role="status">{geolocationStatus}</p>}
 
-    {mode==='map'&&!hasError&&<div className="mapbox ft-map-panel">
-      <MapCanvas places={places} focus={myPosition} onReady={()=>setMapReady(true)} onError={()=>setHasError(true)}/>
-      {!mapReady&&<div className="ft-map-loading" role="status">{t('Loading map…')}</div>}
+    {demo.length>0&&<div className="ft-demo-toolbar">
+      <div><strong>{t(dealer?'Demo fleet tracking':'My demo vehicles')}</strong><small>{tracked.length} / {demo.length} · {t('Simulated GPS — not real vehicle locations')}</small></div>
+      <label>{t('Vehicle type')} <select value={category} onChange={e=>setCategory(e.target.value)}><option value="all">{t('All')}</option>{['Car','Motorcycle','CNG','Truck','Bus'].map(c=><option key={c} value={c}>{t(c)}</option>)}</select></label>
+      <button type="button" className="btn muted" onClick={()=>setMoving(x=>!x)}>{t(moving?'Pause simulation':'Resume simulation')}</button>
     </div>}
-    {mode==='map'&&hasError&&<div className="ft-map-provider-fallback" role="alert">
-      <MapPin size={30}/><strong>{t('Map tiles are unavailable')}</strong>
-      <span>{t('Map provider unavailable; use the Google Maps links below.')}</span>
-      <button type="button" onClick={()=>{setHasError(false);setMapReady(false);}}>Retry interactive map</button>
-    </div>}
+    {mode==='map'&&<div className="ft-map-panel"><RasterFleetMap places={places} vehicles={tracked} focus={myPosition} moving={moving}/></div>}
+    {demo.length>0&&<div className="ft-demo-legend"><span className="ft-demo-key"/>{t('Yellow vehicles: simulated GPS')} · {t('Blue: workshop')} · {t('Green: owner phone check-in')} · {t('Orange: roadside assistance')}</div>}
 
     <div className="ft-map-directory">
       <div className="ft-map-directory__title">
@@ -156,7 +108,7 @@ export function MapPanel({centers,requests=[],checkins=[]}:{centers:Center[];req
         <p className="ft-map-empty">{t('No saved coordinates yet')}</p>}
     </div>
     <p className="ft-map-policy"><ShieldCheck size={15}/>
-      {t('Map pins include saved workshops, assistance requests and unexpired owner-shared phone check-ins. No live vehicle GPS feed is connected.')}
+      {t('Demo vehicle movement is simulated. Real phone check-ins are separately labeled.')}
       {' '}{t('Location is not being shared with the dealer.')}
     </p>
   </section>;
