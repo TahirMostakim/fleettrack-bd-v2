@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import './map-panel.css';
 import type { Center, Roadside } from './types';
 
 type Coordinates = { lat: number; lng: number };
@@ -60,7 +61,7 @@ export function MapPanel({
 
   useEffect(() => {
     if (!mapHost.current) return;
-    let map: maplibregl.Map;
+    let map!: maplibregl.Map;
     let disposed = false;
     const markers: maplibregl.Marker[] = [];
 
