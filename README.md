@@ -15,6 +15,25 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 
 > **Node:** use Node.js 22.12+ or Node.js 24 LTS. We deliberately chose Vite **6** instead of Vite 8 to avoid the Rolldown native binding issue experienced in the earlier project.
 
+## GitHub Codespaces — open the working login in one command
+
+Use this when you are viewing the project through **GitHub Codespaces**, especially if clicking Sign In showed `Request failed (500)`.
+
+1. Open the repository Codespace. Close any currently running frontend-only Terminal process with **Ctrl+C**.
+2. In the repository root Terminal, run:
+
+```bash
+git pull origin main
+npm run demo
+```
+
+3. Wait for the message `Database ready` and for Vite to show **port 5173**.
+4. In **Ports**, click **Open in Browser** for port **5173**.
+
+The demo launcher creates `api/.env` with a random JWT signing secret when needed, starts **PostgreSQL** using Docker Compose, runs the SQL schema initializer and dealer/customer account seeder, then starts **both** the backend and React frontend. The demo accounts are `admin@gmail.com` / `1234` and `customer@gmail.com` / `1234` (development only).
+
+**Important:** `npm run dev -w web` starts only the frontend: login cannot work without the backend and PostgreSQL. If the launcher reports that Docker is unavailable, use a Codespace with Docker support or configure a running PostgreSQL database rather than trying to log in to a frontend-only preview. The launcher will not silently fake a database or authentication.
+
 ## Local setup on macOS
 
 **Requirements:** Node.js 24 LTS recommended, Docker Desktop running (or an existing PostgreSQL installation).
@@ -45,7 +64,7 @@ Demo credentials (local use only, from `api/.env`):
 - Dealer: `admin@gmail.com` / `1234`
 - Customer: `customer@gmail.com` / `1234`
 
-These credentials are deliberately weak and **must never be used on a public deployment**. The demo seed command is disabled in production. For an already seeded local database, rerun `npm run db:seed` after updating the repository; this preserves the existing demo user IDs and resets only the local demo accounts. The seeder does not reset passwords for existing users on a later run; this prevents accidental overwrites.
+These credentials are deliberately weak and **must never be used on a public deployment**. The demo seed command is disabled in production. For an already seeded local database, rerun `npm run db:seed` after updating the repository; this preserves the existing demo user IDs and resets only the local demo accounts. The local demo seeder updates the known demo accounts (including their passwords) when rerun; do not use the demo seeder in production.
 
 ### If Docker isn't installed
 
