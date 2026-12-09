@@ -37,10 +37,10 @@ export function MapPanel({centers,requests=[],checkins=[],vehicles=[],dealer}:{c
       title:t('Roadside request'),subtitle:r.problem+' · '+r.status
     })),
     ...checkins.filter(c=>valid(c.latitude,c.longitude)&&Date.parse(c.shared_at)>Date.now()-86400000).map(c=>({
-      id:c.vehicle_id,lat:Number(c.latitude),lng:Number(c.longitude),kind:'checkin' as const,
+      id:c.vehicle_id,lat:Number(c.latitude),lng:Number(c.longitude),kind:'checkin' as const,missing:vehicles.some(v=>v.id===c.vehicle_id&&v.reported_missing),
       title:c.make+' '+c.model,subtitle:t('Owner phone check-in')+' · '+new Date(c.shared_at).toLocaleString('en-BD',{timeZone:'Asia/Dhaka'})
     }))
-  ],[centers,requests,checkins,t]);
+  ],[centers,requests,checkins,vehicles,t]);
   const filtered=places.filter(p=>(p.title+' '+p.subtitle).toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   const revealMine=()=>{
     if(!navigator.geolocation){setGeolocationStatus(t('Permission denied or location unavailable.'));return;}
@@ -83,7 +83,8 @@ export function MapPanel({centers,requests=[],checkins=[],vehicles=[],dealer}:{c
       <button type="button" className="btn muted" onClick={()=>setMoving(x=>!x)}>{t(moving?'Pause simulation':'Resume simulation')}</button>
     </div>}
     {mode==='map'&&<div className="ft-map-panel"><RasterFleetMap places={places} vehicles={tracked} focus={myPosition} moving={moving}/></div>}
-    {demo.length>0&&<div className="ft-demo-legend"><span className="ft-demo-key"/>{t('Yellow vehicles: simulated GPS')} · {t('Blue: workshop')} · {t('Green: owner phone check-in')} · {t('Orange: roadside assistance')}</div>}
+    {vehicles.some(v=>v.reported_missing)&&<div className="ft-missing-summary" role="status"><strong className="ft-missing-text">{t('Reported missing')}: {vehicles.filter(v=>v.reported_missing).length}</strong> · {vehicles.filter(v=>v.reported_missing).map(v=>v.make+' '+v.model).join(', ')}</div>}
+    {demo.length>0&&<div className="ft-demo-legend"><span className="ft-demo-key"/>{t('Yellow vehicles: simulated GPS')} · {t('Blue: workshop')} · {t('Green: owner phone check-in')} · {t('Orange: roadside assistance')} · {t('Red pulse: reported missing')}</div>}
 
     <div className="ft-map-directory">
       <div className="ft-map-directory__title">
