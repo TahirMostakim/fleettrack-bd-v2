@@ -161,3 +161,7 @@ CREATE TABLE IF NOT EXISTS vehicle_checkins (
   accuracy_m double precision NOT NULL CHECK(accuracy_m >= 0 AND accuracy_m <= 100000),
   shared_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Demo route identifiers are never actual GPS coordinates. Only local demo mode exposes them.
+ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS demo_route integer CHECK(demo_route BETWEEN 0 AND 17);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_demo_vehicle_route ON vehicles(demo_route) WHERE demo_route IS NOT NULL;
