@@ -3,6 +3,17 @@ import {createContext, useContext, useEffect, useMemo, useState, type ReactNode}
 export type Language = 'en'|'bn';
 
 const translations: Record<string,string> = {
+  "Reported mileage":"গ্রাহকের জানানো মাইলেজ",
+  "Intake mileage":"চেক-ইনের মাইলেজ",
+  "Enter the actual odometer reading. The mechanic will verify mileage at check-in.":"প্রকৃত ওডোমিটার রিডিং লিখুন। চেক-ইনের সময় মেকানিক মাইলেজ যাচাই করবেন।",
+  "Sample credentials filled":"নমুনা লগইন তথ্য পূরণ হয়েছে",
+  "Use sample sign-in":"নমুনা লগইন ব্যবহার করুন",
+  "Training GPS is simulated. Actual phone check-ins are separately labeled.":"প্রশিক্ষণের GPS সিমুলেটেড। প্রকৃত ফোন লোকেশন আলাদাভাবে চিহ্নিত।",
+  "Air conditioning":"এয়ার কন্ডিশনিং",
+  "Steering":"স্টিয়ারিং",
+  "Fuel system":"ফুয়েল সিস্টেম",
+  "Batteries":"ব্যাটারি",
+  "Accessories":"অ্যাকসেসরিজ",
   "Messages":"বার্তা",
   "Parts & orders":"যন্ত্রাংশ ও অর্ডার",
   "Spare parts shop":"যন্ত্রাংশের দোকান",
