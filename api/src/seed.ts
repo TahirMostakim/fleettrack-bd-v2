@@ -78,6 +78,23 @@ try {
         VALUES($1,'Insurance','DEMO-INS-002','2027-11-15','Demo data: not verified')`,[row.id]);
     }
   }
+  // Fictional Bangladeshi workshop personnel; no real contact details.
+  const mechanics=[
+    ['Md. Rakib Hasan','Engine & diagnostics',['Car','Truck','Bus']],
+    ['Md. Mehedi Hasan','Motorcycle repair',['Motorcycle']],
+    ['Arif Hossain','Electrical & battery',['Car','Motorcycle','CNG']],
+    ['Md. Imran Hossain','Brakes & suspension',['Car','Truck','Bus']],
+    ['Md. Shakil Ahmed','CNG maintenance',['CNG']],
+    ['Tanvir Rahman','Oil & routine servicing',['Car','Motorcycle','CNG']],
+    ['Md. Masud Rana','Diesel engine',['Truck','Bus']],
+    ['Jahidul Islam','Tyres & wheel alignment',['Car','Truck','Bus','CNG']],
+    ['Sabbir Ahmed','Motorcycle & general service',['Motorcycle','Car']],
+    ['Md. Nazmul Islam','General maintenance',['Car','Motorcycle','CNG','Truck','Bus']]
+  ] as const;
+  for(const [name,specialty,categories] of mechanics)await db.query(
+    `INSERT INTO technicians(name,phone,center_id,categories,specialty)
+      SELECT $1,'Demo — no real number',$2,$3::text[],$4
+      WHERE NOT EXISTS(SELECT 1 FROM technicians WHERE name=$1 AND center_id=$2)`,[name,center.id,categories,specialty]);
   await db.query('COMMIT');
   console.log('Demo seed complete. Dealer:',adminEmail,'Customer:',customerEmail);
 } catch(e) { await db.query('ROLLBACK'); throw e; } finally {db.release(); await pool.end();}
