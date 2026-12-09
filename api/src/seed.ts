@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
+import {randomUUID} from 'node:crypto';
 import { pool } from './db.js';
 // These deliberately weak credentials are allowed only for a local internship demo.
 if (process.env.NODE_ENV === 'production') throw new Error('Demo seeding is disabled in production.');
@@ -95,6 +96,50 @@ try {
     `INSERT INTO technicians(name,phone,center_id,categories,specialty)
       SELECT $1,'Demo — no real number',$2,$3::text[],$4
       WHERE NOT EXISTS(SELECT 1 FROM technicians WHERE name=$1 AND center_id=$2)`,[name,center.id,categories,specialty]);
+  // Add six more completed demo sales without overwriting existing ownership.
+  const demoBuyers=['Fahim Rahman','Nusrat Jahan','Md. Saiful Islam'];
+  for(const [i,name] of demoBuyers.entries()){
+    const email='demo-buyer-'+(i+1)+'@fleettrack.invalid';
+    await db.query(`INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,'', $3,'customer') ON CONFLICT(email) DO NOTHING`,[name,email,await bcrypt.hash(randomUUID(),12)]);
+    const buyer=(await db.query("SELECT id FROM users WHERE email=$1 AND role='customer'",[email])).rows[0];
+    if(!buyer)continue;
+    for(const route of [2+i*2,3+i*2]){
+      const row=(await db.query("SELECT * FROM vehicles WHERE demo_route=$1 AND status='in_stock' AND customer_id IS NULL AND NOT EXISTS (SELECT 1 FROM sales WHERE vehicle_id=vehicles.id) FOR UPDATE",[route])).rows[0];
+      if(!row)continue;
+      const code=String(route+1).padStart(3,'0'),amount=demoFleet[route-1][4];
+      await db.query("UPDATE vehicles SET status='sold',customer_id=$2,registration_number=COALESCE(registration_number,$3) WHERE id=$1",[row.id,buyer.id,'DEMO-DHAKA-'+(101+route)]);
+      await db.query("INSERT INTO sales(vehicle_id,customer_id,invoice_number,sale_price,sold_at,delivered_at,recorded_by) VALUES($1,$2,$3,$4,'2026-11-20','2026-11-21',$5)",[row.id,buyer.id,'DEMO-INV-'+code,amount,dealer.id]);
+    }
+  }
+  await db.query("UPDATE technicians SET mobile_team=true WHERE name='Demo Mobile Team A' AND center_id=$1",[center.id]);
+  for(const [name,specialty] of [['Demo Mobile Team B','Motorcycle & CNG rescue'],['Demo Mobile Team C','Heavy vehicle assistance'],['Demo Mobile Team D','General roadside assistance']]){
+    await db.query(`INSERT INTO technicians(name,phone,center_id,categories,specialty,mobile_team)
+      SELECT $1,'Demo — no real number',$2,ARRAY['Car','Motorcycle','CNG','Truck','Bus']::text[],$3,true
+      WHERE NOT EXISTS(SELECT 1 FROM technicians WHERE name=$1 AND center_id=$2)`,[name,center.id,specialty]);
+  }
+  const parts=[
+    ['ENG-01','Spark plug','Engine',['Car','Motorcycle','CNG'],450,24],
+    ['ENG-02','Piston ring set','Engine',['Car','Truck','Bus'],3200,0],
+    ['FIL-01','Oil filter','Filters',['Car','Truck','Bus'],650,32],
+    ['FIL-02','Air filter','Filters',['Car','Motorcycle','CNG','Truck','Bus'],850,18],
+    ['BRK-01','Brake pad set','Brakes',['Car','Motorcycle'],1850,16],
+    ['BRK-02','Brake shoe set','Brakes',['CNG','Truck','Bus'],2400,12],
+    ['ELC-01','12V starter battery','Electrical',['Car','CNG'],8500,5],
+    ['ELC-02','Alternator assembly','Electrical',['Car','Truck','Bus'],12500,0],
+    ['SUS-01','Shock absorber','Suspension',['Car','Motorcycle'],4800,6],
+    ['SUS-02','Leaf spring assembly','Suspension',['Truck','Bus'],12500,3],
+    ['TYR-01','Tubeless tyre','Tyres & wheels',['Car','Motorcycle','CNG'],4900,10],
+    ['TYR-02','Commercial tyre','Tyres & wheels',['Truck','Bus'],23000,0],
+    ['TRN-01','Clutch plate','Transmission',['Car','Motorcycle','CNG','Truck','Bus'],2700,9],
+    ['TRN-02','Drive chain & sprocket','Transmission',['Motorcycle'],2100,12],
+    ['LUB-01','Engine oil 1 L','Lubricants',['Car','Motorcycle','CNG','Truck','Bus'],950,36],
+    ['LUB-02','Coolant 1 L','Lubricants',['Car','Truck','Bus'],650,20],
+    ['BOD-01','Side mirror assembly','Body & lighting',['Car','Motorcycle','CNG','Truck','Bus'],1600,10],
+    ['BOD-02','Headlamp assembly','Body & lighting',['Car','Motorcycle','CNG','Truck','Bus'],4200,0],
+    ['CLG-01','Radiator assembly','Cooling',['Car','Truck','Bus'],11500,4],
+    ['CLG-02','Radiator hose','Cooling',['Car','Truck','Bus'],750,14]
+  ] as const;
+  for(const [sku,name,category,types,price,stock] of parts)await db.query(`INSERT INTO spare_parts(sku,name,category,vehicle_types,compatibility,price,stock) VALUES($1,$2,$3,$4,'Confirm make, model and part number before supply',$5,$6) ON CONFLICT(sku) DO NOTHING`,[sku,name,category,types,price,stock]);
   await db.query('COMMIT');
   console.log('Demo seed complete. Dealer:',adminEmail,'Customer:',customerEmail);
 } catch(e) { await db.query('ROLLBACK'); throw e; } finally {db.release(); await pool.end();}
