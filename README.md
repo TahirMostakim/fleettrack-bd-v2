@@ -42,10 +42,10 @@ Open **http://localhost:5173**. API health: **http://localhost:4000/api/health**
 
 Demo credentials (local use only, from `api/.env`):
 
-- Dealer: `admin@fleettrack.local` / `Admin123!Change`
-- Customer: `customer@fleettrack.local` / `Customer123!Change`
+- Dealer: `admin@gmail.com` / `1234`
+- Customer: `customer@gmail.com` / `1234`
 
-Change them before any externally reachable deployment. The seeder does not reset passwords for existing users on a later run; this prevents accidental overwrites.
+These credentials are deliberately weak and **must never be used on a public deployment**. The demo seed command is disabled in production. For an already seeded local database, rerun `npm run db:seed` after updating the repository; this preserves the existing demo user IDs and resets only the local demo accounts. The seeder does not reset passwords for existing users on a later run; this prevents accidental overwrites.
 
 ### If Docker isn't installed
 
