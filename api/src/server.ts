@@ -58,8 +58,23 @@ const identityFromToken = (token?: string) => {
   if (!token) return null;
   try { const d = jwt.verify(token,secret) as Identity; return d && ['dealer','customer'].includes(d.role) ? d : null; } catch { return null; }
 };
-app.use('/api', (req: Request, _res, next) => {
-  (req as AuthRequest).identity = identityFromToken(req.cookies?.ft_session) || undefined;
+const sessionCookie='ft_session_v2';
+const cookieOptions={httpOnly:true,sameSite:'lax' as const,secure:process.env.NODE_ENV==='production',path:'/'};
+async function verifiedIdentity(token?:string):Promise<Identity|null>{
+  const claims=identityFromToken(token);
+  if(!claims||!idText.safeParse(claims.id).success)return null;
+  const account=(await query('SELECT id,role,full_name FROM users WHERE id=$1',[claims.id])).rows[0];
+  // A stale role claim never grants permissions after an account role changes.
+  return account&&account.role===claims.role?account as Identity:null;
+}
+app.use('/api', async (req: Request, res, next) => {
+  res.setHeader('Cache-Control','no-store, private');
+  if(req.path==='/auth/login'||req.path==='/health')return next();
+  const identity=await verifiedIdentity(req.cookies?.[sessionCookie]);
+  const expected=req.get('X-FleetTrack-Account');
+  if(expected&&(!identity||expected!==identity.id+':'+identity.role))
+    return res.status(401).json({error:'Your session changed. Please sign in again.'});
+  (req as AuthRequest).identity=identity||undefined;
   next();
 });
 const authenticated = (req: Request, _res: Response, next: NextFunction) => { try { getId(req as AuthRequest); next(); } catch(e) { next(e); } };
@@ -90,7 +105,7 @@ const limiter = new Map<string,{attempts:number;until:number}>();
 app.post('/api/auth/login', async(req,res)=>{
   const address = req.ip || 'unknown'; const state = limiter.get(address);
   if(state && state.until>Date.now() && state.attempts>=10) problem(429,'Too many login attempts. Try later.');
-  const data=z.object({email:z.string().email(),password:z.string().min(1)}).parse(req.body);
+  const data=z.object({email:z.string().trim().email(),password:z.string().min(1),role:z.enum(['dealer','customer'])}).parse(req.body);
   const {rows}=await query('SELECT id,full_name,role,email,password_hash FROM users WHERE email=lower($1)',[data.email]);
   const account=rows[0];
   if (!account || !await bcrypt.compare(data.password,account.password_hash)) {
@@ -99,12 +114,14 @@ app.post('/api/auth/login', async(req,res)=>{
     problem(401,'Invalid email or password');
   }
   limiter.delete(address);
+  ensure(account.role===data.role,403,'This account belongs to the other workspace. Select the correct account type.');
   const user:Identity={id:account.id,role:account.role,full_name:account.full_name};
   const token=jwt.sign(user,secret,{expiresIn:'8h'});
-  res.cookie('ft_session',token,{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',path:'/',maxAge:8*60*60*1000});
+  res.clearCookie('ft_session',cookieOptions);
+  res.cookie(sessionCookie,token,{...cookieOptions,maxAge:8*60*60*1000});
   res.json({user});
 });
-app.post('/api/auth/logout',(_req,res)=>{res.clearCookie('ft_session',{path:'/'});res.json({ok:true});});
+app.post('/api/auth/logout',(_req,res)=>{res.clearCookie(sessionCookie,cookieOptions);res.clearCookie('ft_session',cookieOptions);res.json({ok:true});});
 app.get('/api/health',async(_req,res)=>{await query('SELECT 1');res.json({status:'ok',database:'connected'});});
 app.get('/api/me',authenticated,(req,res)=>res.json({user:getId(req as AuthRequest)}));
 
@@ -179,7 +196,7 @@ app.get('/api/overview',async(req,res)=>{
     SELECT month,SUM(sale_total) AS sale_total,SUM(service_total) AS service_total,SUM(roadside_total) AS roadside_total,
       SUM(sale_count) AS sale_count,SUM(service_count) AS service_count FROM ledger GROUP BY month ORDER BY month DESC
   `)).rows:[];
-  res.json({vehicles,bookings,requests,services,documents,centers,packages,technicians,sales,customers,notifications,revenue,checkins});
+  res.json({vehicles,bookings,requests,services,documents,centers,packages,technicians,sales,customers,notifications,revenue,checkins,account:{id:user.id,role:user.role}});
 });
 
 app.post('/api/customers',requireDealer,async(req,res)=>{
@@ -444,12 +461,15 @@ app.get('/api/roadside/:id/history',async(req,res)=>{
   res.json((await query('SELECT * FROM roadside_status_history WHERE request_id=$1 ORDER BY changed_at',[r.id])).rows);
 });
 
-io.use((socket,next)=>{
-  const raw=socket.request.headers.cookie||'';
-  const token=raw.split(';').map(s=>s.trim()).find(s=>s.startsWith('ft_session='))?.slice('ft_session='.length);
-  const user=identityFromToken(token ? decodeURIComponent(token):undefined);
-  if(!user)return next(new Error('Unauthorized socket'));
-  socket.data.user=user;next();
+io.use(async(socket,next)=>{
+  try{
+    const raw=socket.request.headers.cookie||'';
+    const prefix=sessionCookie+'=';
+    const token=raw.split(';').map(s=>s.trim()).find(s=>s.startsWith(prefix))?.slice(prefix.length);
+    const user=await verifiedIdentity(token?decodeURIComponent(token):undefined);
+    if(!user)return next(new Error('Unauthorized socket'));
+    socket.data.user=user;next();
+  }catch{return next(new Error('Unauthorized socket'));}
 });
 io.on('connection',socket=>{
   const user=socket.data.user as Identity;
