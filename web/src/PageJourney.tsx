@@ -3,6 +3,7 @@ import {
   FileText, LifeBuoy, MapPin, Plus, ShieldCheck, Users, Wrench
 } from 'lucide-react';
 import type { Overview } from './types';
+import {bangladeshDate} from './calendar';
 
 export type JourneyPage = 'sales'|'customers'|'bookings'|'roadside'|'services'|'centers'|'documents'|'notifications'|'map';
 
@@ -24,7 +25,7 @@ const calculateExpiry = (raw:string|null, today:string) => raw
   : null;
 
 export function PageJourney({page,data,dealer,onCreate,onNavigate}:Props) {
-  const today=new Date().toISOString().slice(0,10);
+  const today=bangladeshDate();
   const validDocs=data.documents.map(d=>calculateExpiry(d.expires_on,today));
   const expired=validDocs.filter(d=>d!=null&&d<0).length;
   const expiring=validDocs.filter(d=>d!=null&&d>=0&&d<=30).length;

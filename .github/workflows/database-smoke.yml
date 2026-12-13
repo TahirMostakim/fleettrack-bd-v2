@@ -48,3 +48,4 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4000/api/health
           node scripts/test-seeded-app.mjs
+          FLEETTRACK_DISPOSABLE_TEST_DB=yes node scripts/test-roadside.mjs

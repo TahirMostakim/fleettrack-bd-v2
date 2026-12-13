@@ -19,6 +19,7 @@ import {VehicleCheckins} from './VehicleCheckins';
 import {ChatPanel,PartsPanel} from './Commerce';
 import {MessageCircle,Package} from 'lucide-react';
 import {api,post,patch,loadMe,loadOverview,base,bindAccount} from './api';
+import {bangladeshDate} from './calendar';
 import type {User,Overview,Vehicle,Booking,Roadside,Notice,Technician,Role} from './types';
 
 type Page='chat'|'parts'|'overview'|'vehicles'|'sales'|'customers'|'bookings'|'roadside'|'services'|'centers'|'documents'|'notifications'|'map'|'guide'|'sold'|'earnings'|'registration'|'serviceHub';
@@ -32,8 +33,9 @@ const nextRoadside:Record<string,string>={pending:'accepted',accepted:'assigned'
 const dueFlag=(v:Vehicle)=>{
   if(!v.next_service_date&&!v.next_service_mileage)return 'unconfigured';
   const date=v.next_service_date?short(v.next_service_date):null;
-  if((date&&date<=new Date().toISOString().slice(0,10))||(v.next_service_mileage!=null&&v.mileage>=v.next_service_mileage))return 'overdue';
-  const days=date?Math.ceil((Date.parse(date+'T00:00:00Z')-Date.now())/86400000):999;
+  const today=bangladeshDate();
+  if((date&&date<=today)||(v.next_service_mileage!=null&&v.mileage>=v.next_service_mileage))return 'overdue';
+  const days=date?(Date.parse(date+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000:999;
   if(days<=30||(v.next_service_mileage!=null&&v.next_service_mileage-v.mileage<=500))return 'upcoming';
   return 'scheduled';
 };
@@ -57,6 +59,55 @@ function SelectField({name,label,children,required=false,defaultValue}:{name:str
   return <Field name={name} label={label} required={required}><select name={name} defaultValue={defaultValue||''} required={required}>{children}</select></Field>;
 }
 const opt=(a:{id:string;label:string}[])=>(a.map(x=><option value={x.id} key={x.id}>{x.label}</option>));
+function RoadsideRequestFields({vehicles, hasVehicles}:{vehicles:Vehicle[];hasVehicles:boolean}){
+  const [coords,setCoords]=useState<{latitude:number;longitude:number}|null>(null);
+  const [locating,setLocating]=useState(false);
+  const [feedback,setFeedback]=useState('');
+  const locationAttempt=useRef(0);
+  useEffect(()=>()=>{locationAttempt.current++;},[]);
+
+  function requestLocation(){
+    if(!navigator.geolocation){
+      setFeedback('Location is unavailable in this browser. Enter an address or nearby landmark.');
+      return;
+    }
+    const attempt=++locationAttempt.current;
+    setLocating(true);
+    setFeedback('Getting your location…');
+    navigator.geolocation.getCurrentPosition(({coords})=>{
+      if(attempt!==locationAttempt.current)return;
+      setCoords({latitude:coords.latitude,longitude:coords.longitude});
+      setLocating(false);
+      setFeedback('Location captured. It will be sent when you submit this request.');
+    },()=>{
+      if(attempt!==locationAttempt.current)return;
+      setLocating(false);
+      setFeedback('Could not get your location. Enter an address or nearby landmark.');
+    },{timeout:10000,maximumAge:0});
+  }
+
+  if(!vehicles.length)return <p className="form-note">{hasVehicles
+    ? 'Your vehicles already have open roadside requests. Follow their progress under My emergency requests.'
+    : 'You need a vehicle linked to your account before you can request roadside help.'}</p>;
+  return <>
+    <SelectField name="vehicle_id" label="My vehicle" required>
+      <option value="">Select vehicle</option>
+      {opt(vehicles.map(v=>({id:v.id,label:`${v.make} ${v.model} · ${v.registration_number||v.chassis_number}`})))}
+    </SelectField>
+    <Field name="problem" label="What happened?" placeholder="Flat tyre, battery failure, engine trouble…" required/>
+    <Field name="details" label="Additional details" placeholder="Anything the response team should know"/>
+    <Field name="address" label="Address or nearby landmark" placeholder="Road, area, or a nearby landmark" required={!coords}/>
+    <div className="action-cluster">
+      <Button variant="muted" onClick={requestLocation} disabled={locating||!!coords}><MapPin size={16}/>Use my location</Button>
+      {coords&&<Button variant="ghost" onClick={()=>{setCoords(null);setFeedback('Location removed. Enter an address or nearby landmark.');}}>Remove location</Button>}
+    </div>
+    {coords&&<>
+      <input type="hidden" name="latitude" value={coords.latitude}/>
+      <input type="hidden" name="longitude" value={coords.longitude}/>
+    </>}
+    {feedback&&<p className="form-note" role="status">{feedback}</p>}
+  </>;
+}
 function Table({head,children}:{head:string[];children:ReactNode}){return <div className="table-scroll"><table><thead><tr>{head.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>}
 
 const commonPages:Page[]=['chat','parts','overview','vehicles','bookings','roadside','services','centers','documents','notifications','map','guide'];
@@ -149,22 +200,24 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
  const mounted=useRef(true);
  const [page,setPage]=useState<Page>('overview'),[dialog,setDialog]=useState<Dialog>(null),[selected,setSelected]=useState<string>('');
  const [error,setError]=useState(''),[flash,setFlash]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[nav,setNav]=useState(false);
- const [coords,setCoords]=useState<{latitude:number;longitude:number}|null>(null),[locationFeedback,setLocationFeedback]=useState('');
+ const [syncError,setSyncError]=useState('');
+ const refreshAttempt=useRef(0);
  const [vehicleCategory,setVehicleCategory]=useState<VehicleCategory|null>(null);
  const [vehicleFilter,setVehicleFilter]=useState<VehicleCategory|'all'>('all');
  const [connection,setConnection]=useState<'connecting'|'connected'|'offline'>('connecting');
  const [lastSynced,setLastSynced]=useState<Date|null>(null);
- async function refresh(){setLoading(true);try{
+ async function refresh(){const attempt=++refreshAttempt.current;setLoading(true);try{
    const overview=await loadOverview();
-   if(!mounted.current)return;
+   if(!mounted.current||attempt!==refreshAttempt.current)return;
    if(overview.account?.id!==user.id||overview.account?.role!==user.role){onLogout(user.role);return;}
-   setData(overview);setLastSynced(new Date());setError('');
- }catch(e){setError((e as Error).message)}finally{setLoading(false)}}
+   setData(overview);setLastSynced(new Date());setSyncError('');
+ }catch(e){if(mounted.current&&attempt===refreshAttempt.current)setSyncError((e as Error).message)}
+ finally{if(mounted.current&&attempt===refreshAttempt.current)setLoading(false)}}
  const allowedPages=rolePages(user.role);
  const allowedDialogs=roleDialogs(user.role);
  useEffect(()=>{mounted.current=true;void refresh();setConnection('connecting');let socket:Socket|undefined;
   try{socket=io(base||window.location.origin,{withCredentials:true,path:'/socket.io'});
-    socket.on('connect',()=>setConnection('connected'));
+    socket.on('connect',()=>{setConnection('connected');void refresh()});
     socket.on('disconnect',()=>setConnection('offline'));
     socket.on('connect_error',()=>setConnection('offline'));
     socket.on('records:changed',()=>void refresh());
@@ -173,7 +226,7 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
   return()=>{mounted.current=false;socket?.disconnect();window.clearInterval(fallback)};
  },[user?.id]);
  function navigate(p:Page){if(!allowedPages.has(p))return;setPage(p);setNav(false);setDialog(null)}
- function open(d:Dialog,id=''){if(d&&!allowedDialogs.has(d))return;if(d==='dispatch'){const r=data.requests.find(x=>x.id===id);setDispatchStatus(r?(nextRoadside[r.status]||r.status):'accepted');}if(d==='technician')setAddMobileTeam(page==='roadside');setSelected(id);if(d==='vehicle')setVehicleCategory(null);setCoords(null);setLocationFeedback('');setError('');setDialog(d)}
+ function open(d:Dialog,id=''){if(d&&!allowedDialogs.has(d))return;if(d==='dispatch'){const r=data.requests.find(x=>x.id===id);setDispatchStatus(r?(nextRoadside[r.status]||r.status):'accepted');}if(d==='technician')setAddMobileTeam(page==='roadside');setSelected(id);if(d==='vehicle')setVehicleCategory(null);setError('');setDialog(d)}
  function registerVehicle(category:VehicleCategory){open('vehicle');setVehicleCategory(category);}
  async function perform(fn:()=>Promise<unknown>,success:string){setBusy(true);setError('');try{await fn();setDialog(null);setFlash(success);await refresh();setTimeout(()=>setFlash(''),4800)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  async function signOut(){
@@ -189,7 +242,8 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
  const pendingBookings=data.bookings.filter(b=>b.status==='pending').length;
  const alerts=data.vehicles.filter(v=>['overdue','upcoming'].includes(dueFlag(v))).length;
  const activeRequests=data.requests.filter(r=>!['completed','cancelled'].includes(r.status));
- const now=new Date().toISOString().slice(0,10);
+ const roadsideVehicles=data.vehicles.filter(v=>!activeRequests.some(r=>r.vehicle_id===v.id));
+ const now=bangladeshDate();
  const selectedVehicle=data.vehicles.find(v=>v.id===selected);
  const visibleVehicles=vehicleFilter==='all'?data.vehicles:data.vehicles.filter(v=>v.category===vehicleFilter);
  async function toggleMissing(v:Vehicle){const next=!v.reported_missing;if(!window.confirm(next?`Report ${v.make} ${v.model} missing? This does NOT contact police or activate a GPS tracker.`:`Clear missing-vehicle report for ${v.make} ${v.model}?`))return;await perform(()=>patch(`/vehicles/${v.id}/missing`,{reported_missing:next}),next?'Missing-vehicle report recorded':'Report cleared');}
@@ -268,7 +322,13 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
    case 'booking':return perform(()=>post('/bookings',{vehicle_id:s('vehicle_id'),center_id:s('center_id'),service_type:s('service_type'),requested_date:s('requested_date'),requested_mileage:n('requested_mileage'),notes:s('notes')}),'Service booking requested');
    case 'intake':return perform(()=>post('/workshop/intake',{vehicle_id:s('vehicle_id'),center_id:s('center_id'),service_type:s('service_type'),notes:s('notes'),intake_mileage:n('intake_mileage')}),'Vehicle checked in');
    case 'bookingUpdate':return perform(()=>patch(`/bookings/${selected}`,{status:s('status'),confirmed_date:s('confirmed_date')||null,final_charge:n('final_charge'),notes:s('notes'),technician_id:s('technician_id')||null,check_in:f.get('check_in')==='on',...(n('intake_mileage')===null?{}:{intake_mileage:n('intake_mileage')}),quality_checked:f.get('quality_checked')==='on'}),'Workshop job updated');
-   case 'roadside':return perform(()=>post('/roadside',{vehicle_id:s('vehicle_id'),problem:s('problem'),details:s('details'),address:s('address'),...(coords||{})}),'Roadside request sent to dealership');
+   case 'roadside':{
+    const latitude=n('latitude'),longitude=n('longitude');
+    const location=latitude!==null&&longitude!==null?{latitude,longitude}:{};
+    return perform(()=>post('/roadside',{
+     vehicle_id:s('vehicle_id'),problem:s('problem'),details:s('details'),address:s('address'),...location
+    }),'Roadside request sent to dealership');
+   }
    case 'dispatch':return perform(()=>patch(`/roadside/${selected}`,{status:dispatchStatus,technician_id:['pending','accepted','cancelled'].includes(dispatchStatus)?null:s('technician_id')||selectedRoadside?.technician_id||null,eta_minutes:n('eta_minutes'),estimated_charge:n('estimated_charge'),service_performed:s('service_performed'),resolution_notes:s('resolution_notes'),labour_cost:n('labour_cost')||0,parts_cost:n('parts_cost')||0,travel_cost:n('travel_cost')||0}),'Roadside request updated');
    case 'service':return perform(()=>post('/services',{vehicle_id:s('vehicle_id'),completed_on:s('completed_on'),mileage:n('mileage'),service_type:s('service_type'),center_id:s('center_id')||undefined,cost:n('cost')||0,notes:s('notes')}),'Service record saved');
    case 'document':return perform(()=>post('/documents',{vehicle_id:s('vehicle_id'),document_type:s('document_type'),reference_number:s('reference_number'),expires_on:s('expires_on')||null,notes:s('notes')}),'Document saved');
@@ -277,9 +337,6 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
    case 'mileage':return perform(()=>patch(`/vehicles/${selected}/mileage`,{mileage:n('mileage')}),'Odometer updated');
    case 'consent':return perform(()=>patch(`/vehicles/${selected}/consent`,{consent:s('consent')==='true'}),'Owner GPS consent preference updated');
   }
- }
- function requestLocation(){if(!navigator.geolocation){setLocationFeedback('Browser location unavailable. Enter a road or landmark instead.');return;}
-  setLocationFeedback('Requesting permission…');navigator.geolocation.getCurrentPosition(p=>{setCoords({latitude:p.coords.latitude,longitude:p.coords.longitude});setLocationFeedback('Location captured on your device. It will be shared only if you submit this roadside request.')},()=>setLocationFeedback('Location unavailable or permission denied. Please enter an address.'),{timeout:10000});
  }
  return <div className="app ft-themed-app" data-page={page} data-role={user.role}>
    {nav&&<button className="mobile-scrim" aria-label="Close navigation" onClick={()=>setNav(false)}/>}
@@ -297,6 +354,7 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
      <div className="topbar"><div className="topbar-start"><button className="mobile-menu" onClick={()=>setNav(true)} aria-label="Open menu"><Menu size={22}/></button><div className="ft-topbar-brand"><BrandLogo placement="topbar"/></div><div className="ft-page-title"><span className="ft-topbar-page-icon" aria-hidden="true">{pageVisuals[page].icon}</span><div><h1>{title[page]}</h1></div></div></div><div className="topbar-actions"><div className={'live-pill '+connection} title={connection==='connected'?'Real-time notifications connected':`Real-time channel ${connection}`}><span className="live-indicator"/>{connection==='connected'?'Live sync':connection==='connecting'?'Connecting':'Reconnecting'}</div><button className="sync-button" onClick={()=>void refresh()} disabled={loading} aria-label="Refresh records" title={lastSynced?`Last synced ${lastSynced.toLocaleTimeString()}`:'Refresh records'}><RefreshCcw size={16}/></button><span className="user-chip">{user.full_name.charAt(0).toUpperCase()}</span><span className="greeting">{user.full_name}</span><button className="alert-trigger" onClick={()=>navigate('notifications')} title="Notifications"><Bell size={19}/>{unread>0&&<b>{unread}</b>}</button></div></div>
      <main className="content content-enter" key={page}>
        {error&&!dialog&&<div className="error-notice"><AlertTriangle size={17}/>{error}<button onClick={()=>setError('')}><X size={16}/></button></div>}
+       {syncError&&<div className="error-notice" role="alert"><AlertTriangle size={17}/>{syncError}<Button variant="muted" onClick={()=>void refresh()} disabled={loading}>Retry</Button></div>}
        {flash&&<div className="success-notice"><CheckCircle2 size={18}/>{flash}</div>}
        {loading&&<div className="sync-caption">{"Synchronizing records…"}</div>}
        {page!=='overview'&&<section className="ft-page-banner" aria-labelledby="ft-page-banner-title">
@@ -381,6 +439,7 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
            {data.requests.length?<div className="request-grid">{data.requests.map(r=><div className="case-card" key={r.id}>
              <div className="case-header"><div><span className="case-id">CASE {r.id.slice(0,8).toUpperCase()}</span><h3>{r.problem}</h3></div><Badge status={r.status}/></div>
              <p className="case-vehicle"><CarFront size={15}/>{r.make} {r.model}</p><p className="case-address"><MapPin size={15}/>{r.address||'GPS location shared'}</p>
+             {r.details&&<p>{r.details}</p>}
              <div className="case-meta"><div><small>{"Assigned team"}</small><strong>{r.technician_name||'Awaiting assignment'}</strong></div><div><small>{"Confirmed ETA"}</small><strong>{r.eta_minutes?`${r.eta_minutes} minutes`:'Not confirmed'}</strong></div></div>
              <div className="case-foot"><span>Submitted {short(r.created_at)}</span>{dealer&&nextRoadside[r.status]?<Button onClick={()=>open('dispatch',r.id)} variant="muted">{"Manage "}<ChevronRight size={15}/></Button>:r.technician_phone?<a href={'tel:'+r.technician_phone} className="text-action">{"Call team "}<ArrowRight size={15}/></a>:null}</div>
              {r.latitude!=null&&r.longitude!=null&&<a className="case-maplink" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${r.latitude},${r.longitude}`}>{"Open customer-shared map pin "}<ArrowRight size={14}/></a>}
@@ -413,8 +472,8 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
        </Pane>}
      </main>
    </div>
-   {dialog&&allowedDialogs.has(dialog)&&<div className="dialog-mask" onMouseDown={()=>!busy&&setDialog(null)}><div className="dialog" onMouseDown={e=>e.stopPropagation()}>
-     <div className="dialog-top"><div><p className="eyebrow">FLEETTRACK BD</p><h2>{({intake:'Check in vehicle',registrationEdit:'Update registration number',package:'Add service pricing',vehicle:'Register vehicle',customer:'Create customer',sale:'Record vehicle sale',booking:'Book workshop service',bookingUpdate:'Manage workshop job',roadside:'Emergency roadside request',dispatch:'Manage roadside dispatch',center:'Add service center',technician:'Add mechanic',service:'Record completed servicing',document:'Record vehicle document',documentUpdate:'Renew / edit document',mileage:'Update odometer',consent:'Location sharing permission'} as Record<NonNullable<Dialog>,string>)[dialog]}</h2></div><button aria-label="Close" onClick={()=>setDialog(null)} disabled={busy}><X size={19}/></button></div>
+   {dialog&&allowedDialogs.has(dialog)&&<div className="dialog-mask" onMouseDown={()=>!busy&&setDialog(null)}><div className="dialog" role="dialog" aria-modal="true" aria-labelledby="workspace-dialog-title" onMouseDown={e=>e.stopPropagation()}>
+     <div className="dialog-top"><div><p className="eyebrow">FLEETTRACK BD</p><h2 id="workspace-dialog-title">{({intake:'Check in vehicle',registrationEdit:'Update registration number',package:'Add service pricing',vehicle:'Register vehicle',customer:'Create customer',sale:'Record vehicle sale',booking:'Book workshop service',bookingUpdate:'Manage workshop job',roadside:'Emergency roadside request',dispatch:'Manage roadside dispatch',center:'Add service center',technician:'Add mechanic',service:'Record completed servicing',document:'Record vehicle document',documentUpdate:'Renew / edit document',mileage:'Update odometer',consent:'Location sharing permission'} as Record<NonNullable<Dialog>,string>)[dialog]}</h2></div><button aria-label="Close" onClick={()=>setDialog(null)} disabled={busy}><X size={19}/></button></div>
      <form onSubmit={submitForm} className="dialog-form">
        {dialog==='customer'&&<><Field name="full_name" label="Customer name" required/><Field name="email" label="Email" type="email" required/><Field name="phone" label="Phone" required/><Field name="password" label="Temporary login password (10+ characters)" type="password" required/></>}
        {dialog==='vehicle'&&(!vehicleCategory?
@@ -455,22 +514,23 @@ function Workspace({user,onLogout}:{user:User;onLogout:(role:Role)=>void}){
            <Field name="gps_device_id" label="Installed GPS device ID" placeholder="Optional — no live tracking feed is connected"/>
            <p className="form-note">{"Leave intervals blank if the service schedule is unknown. The GPS device ID is a reference, not live GPS tracking."}</p>
          </>)}
-       {dialog==='sale'&&<><SelectField name="vehicle_id" label="In-stock vehicle" required><option value="">{data.vehicles.some(v=>v.status==='in_stock')?'Select a vehicle':'No in-stock vehicles available'}</option>{opt(data.vehicles.filter(v=>v.status==='in_stock').map(v=>({id:v.id,label:`${v.make} ${v.model} · ${v.registration_number||v.chassis_number}`})))}</SelectField>{!data.vehicles.some(v=>v.status==='in_stock')&&<p className="field-help field-help--warning">{"There are no available vehicles to sell. Add a vehicle under Vehicle inventory first."}</p>}<SelectField name="customer_id" label="Registered customer" required><option value="">{data.customers.length?'Select a customer':'No customers registered'}</option>{customerOptions}</SelectField>{!data.customers.length&&<p className="field-help field-help--warning">{"Register a customer under Customers before recording a sale."}</p>}<Field name="invoice_number" label="Invoice number" required placeholder="e.g. INV-2026-001"/><Field name="sale_price" label="Sale price (BDT)" required type="number" min={0} placeholder="Enter sale amount in BDT"/><div className="form-two"><Field name="sold_at" label="Sale date" type="date" required defaultValue={now}/><Field name="delivered_at" label="Delivery date" type="date" defaultValue={now}/></div><p className="form-note">{"Ownership transfers without automatically granting dealer GPS access."}</p></>}
+       {dialog==='sale'&&<><SelectField name="vehicle_id" label="In-stock vehicle" required><option value="">{data.vehicles.some(v=>v.status==='in_stock')?'Select a vehicle':'No in-stock vehicles available'}</option>{opt(data.vehicles.filter(v=>v.status==='in_stock').map(v=>({id:v.id,label:`${v.make} ${v.model} · ${v.registration_number||v.chassis_number}`})))}</SelectField>{!data.vehicles.some(v=>v.status==='in_stock')&&<p className="field-help field-help--warning">{"There are no available vehicles to sell. Add a vehicle under Vehicle inventory first."}</p>}<SelectField name="customer_id" label="Registered customer" required><option value="">{data.customers.length?'Select a customer':'No customers registered'}</option>{customerOptions}</SelectField>{!data.customers.length&&<p className="field-help field-help--warning">{"Register a customer under Customers before recording a sale."}</p>}<Field name="invoice_number" label="Invoice number" required placeholder="e.g. INV-2026-001"/><Field name="sale_price" label="Sale price (BDT)" required type="number" min={0} step="0.01" placeholder="Enter sale amount in BDT"/><div className="form-two"><Field name="sold_at" label="Sale date" type="date" required defaultValue={now}/><Field name="delivered_at" label="Delivery date" type="date" defaultValue={now}/></div><p className="form-note">{"Ownership transfers without automatically granting dealer GPS access."}</p></>}
        {dialog==='center'&&<><Field name="name" label="Service center name" required/><Field name="address" label="Address" required/><Field name="phone" label="Phone" required/><Field name="opening_hours" label="Opening hours" placeholder="Sat–Thu, 9 AM–6 PM"/><div className="form-two"><Field name="latitude" label="Latitude (optional)" type="number" step="any"/><Field name="longitude" label="Longitude (optional)" type="number" step="any"/></div></>}
-       {dialog==='package'&&<><SelectField name="center_id" label="Service center" required><option value="">{"Choose center"}</option>{centerOptions}</SelectField><Field name="name" label="Service package name" required/><SelectField name="category" label="Vehicle category" required>{['Car','Motorcycle','CNG','Truck','Bus'].map(x=><option key={x}>{x}</option>)}</SelectField><div className="form-two"><Field name="labour_cost" label="Labour estimate (BDT)" type="number" min={0} required defaultValue={0}/><Field name="parts_estimate" label="Parts estimate (BDT)" type="number" min={0} required defaultValue={0}/></div><p className="form-note">{"These are dealer-configured estimates, not market-wide fixed charges."}</p></>}
+       {dialog==='package'&&<><SelectField name="center_id" label="Service center" required><option value="">{"Choose center"}</option>{centerOptions}</SelectField><Field name="name" label="Service package name" required/><SelectField name="category" label="Vehicle category" required>{['Car','Motorcycle','CNG','Truck','Bus'].map(x=><option key={x}>{x}</option>)}</SelectField><div className="form-two"><Field name="labour_cost" label="Labour estimate (BDT)" type="number" min={0} step="0.01" required defaultValue={0}/><Field name="parts_estimate" label="Parts estimate (BDT)" type="number" min={0} step="0.01" required defaultValue={0}/></div><p className="form-note">{"These are dealer-configured estimates, not market-wide fixed charges."}</p></>}
        {dialog==='technician'&&<><Field name="name" label={addMobileTeam?'Mobile team name':'Mechanic name'} required/><label className="form-note"><input type="checkbox" name="mobile_team" checked={addMobileTeam} onChange={e=>setAddMobileTeam(e.target.checked)}/> {'Roadside mobile response team'}</label><Field name="specialty" label="Specialty" placeholder="Engine, electrical, tyres…"/><Field name="phone" label="Phone" required/><SelectField name="center_id" label="Service center" required><option value="">{"Choose center"}</option>{centerOptions}</SelectField><label className="field"><span>{"Supported vehicle categories"}</span><div className="checks">{['Car','Motorcycle','CNG','Truck','Bus'].map(c=><label key={c}><input name="categories" type="checkbox" value={c} defaultChecked={c==='Car'}/>{c}</label>)}</div></label></>}
        {dialog==='booking'&&<><SelectField name="vehicle_id" label="My vehicle" required><option value="">{"Select vehicle"}</option>{vehicleOptions}</SelectField><SelectField name="center_id" label="Service center" required><option value="">{"Select center"}</option>{centerOptions}</SelectField><SelectField name="service_type" label="Service type" required>{['Regular service','Brake inspection','Engine oil & filter','Battery service','Tyre repair','Vehicle cleaning','Diagnostic inspection'].map(c=><option key={c}>{c}</option>)}</SelectField><Field name="requested_date" label="Preferred date" type="date" required min={now}/><Field name="requested_mileage" label="Current mileage (km)" type="number" min={0} required placeholder="Enter the odometer reading"/><p className="form-note">{"Enter the actual odometer reading. The mechanic will verify mileage at check-in."}</p><Field name="notes" label="Additional notes" placeholder="Symptoms, preferred time…"/></>}
        {dialog==='intake'&&<><SelectField name="vehicle_id" label="Vehicle" required><option value="">{'Select vehicle'}</option>{opt(data.vehicles.filter(v=>v.status==='sold'&&v.customer_id).map(v=>({id:v.id,label:v.make+' '+v.model+' · '+v.mileage+' km'})))}</SelectField><SelectField name="center_id" label="Service center" required><option value="">{'Select center'}</option>{centerOptions}</SelectField><Field name="service_type" label="Service type" required placeholder="Regular service, brake repair…"/><Field name="intake_mileage" label="Current mileage (km)" type="number" min={0} required/><Field name="notes" label="Customer concern / inspection notes"/><p className="form-note">{'Create a job card for a vehicle that has arrived without an appointment.'}</p></>}
-       {dialog==='bookingUpdate'&&selectedBooking&&<><p className="form-note">{selectedBooking.make} {selectedBooking.model} · {selectedBooking.service_type}</p><SelectField name="status" label="Update status" defaultValue={selectedBooking.status} required><option value={selectedBooking.status}>{'Keep current status'} · {display(selectedBooking.status)}</option>{nextBooking[selectedBooking.status]&&<option value={nextBooking[selectedBooking.status]}>{display(nextBooking[selectedBooking.status])}</option>}<option value="cancelled">{'Cancelled'}</option></SelectField><Field name="confirmed_date" label="Confirmed appointment date" type="date" defaultValue={short(selectedBooking.confirmed_date)==='—'?'':short(selectedBooking.confirmed_date)}/>{!selectedBooking.checked_in_at&&<><label className="form-note"><input type="checkbox" name="check_in"/> {'Vehicle has arrived — check in'}</label><Field name="intake_mileage" label="Current mileage (km)" type="number" min={bookingVehicle?.mileage??0} defaultValue={Math.max(bookingVehicle?.mileage??0,selectedBooking.requested_mileage??0)}/></>}{selectedBooking.checked_in_at&&<p className="form-note">{'Checked in'} · {selectedBooking.intake_mileage??'—'} km</p>}<SelectField name="technician_id" label="Assign mechanic" defaultValue={selectedBooking.technician_id||''}><option value="">{'Not assigned'}</option>{opt(availableMechanics.map(m=>({id:m.id,label:m.name+' · '+(m.specialty||'General maintenance')})))}</SelectField><Field name="final_charge" label="Final charge (BDT, required to complete)" type="number" min={0} defaultValue={selectedBooking.final_charge}/><label className="form-note"><input type="checkbox" name="quality_checked" defaultChecked={selectedBooking.quality_checked}/> {'Final quality check passed'}</label><Field name="notes" label="Customer concern / inspection notes" defaultValue={selectedBooking.notes}/><p className="form-note">{'Confirm the booking, check in the vehicle, assign an available mechanic, then start work. Complete after quality check and final charge.'}</p></>}
-       {dialog==='dispatch'&&selectedRoadside&&<><p className="form-note">{selectedRoadside.make} {selectedRoadside.model} · {selectedRoadside.problem}</p><label className="field"><span>{'Case status'}</span><select name="status" value={dispatchStatus} onChange={e=>setDispatchStatus(e.target.value)} required><option value={selectedRoadside.status}>{'Keep current status'} · {display(selectedRoadside.status)}</option>{nextRoadside[selectedRoadside.status]&&<option value={nextRoadside[selectedRoadside.status]}>{display(nextRoadside[selectedRoadside.status])}</option>}<option value="cancelled">{'Cancel request'}</option></select></label>{['assigned','on_the_way','arrived'].includes(dispatchStatus)?<SelectField name="technician_id" label="Mobile response team" defaultValue={selectedRoadside.technician_id||''} required><option value="">{'Select available team'}</option>{opt(availableTechs.map(t=>({id:t.id,label:t.name+' · '+t.categories.join(', ')})))}</SelectField>:<p className="form-note">{['pending','accepted'].includes(dispatchStatus)?'Accept the request first. Assign a mobile team in the next stage.':'The existing team assignment is retained in the case history.'}</p>}<div className="form-two"><Field name="eta_minutes" label="Confirmed ETA (minutes)" type="number" min={1} defaultValue={selectedRoadside.eta_minutes}/><Field name="estimated_charge" label="Estimated charge (BDT)" type="number" min={0} defaultValue={selectedRoadside.estimated_charge}/></div><Field name="service_performed" label="Service performed (required to complete)" defaultValue={selectedRoadside.service_performed}/><div className="form-two"><Field name="labour_cost" label="Labour charge" type="number" min={0} defaultValue={selectedRoadside.labour_cost}/><Field name="parts_cost" label="Parts cost" type="number" min={0} defaultValue={selectedRoadside.parts_cost}/></div><Field name="travel_cost" label="Travel / towing" type="number" min={0} defaultValue={selectedRoadside.travel_cost}/><Field name="resolution_notes" label="Technician notes" defaultValue={selectedRoadside.resolution_notes}/><p className="form-note">{"Status changes notify the owner. A technician becomes busy when assigned and available when the case closes."}</p></>}
-       {dialog==='service'&&<><SelectField name="vehicle_id" label="Vehicle" required><option value="">{"Select vehicle"}</option>{vehicleOptions}</SelectField><Field name="completed_on" label="Completed date" type="date" required defaultValue={now}/><Field name="mileage" label="Current mileage (km)" type="number" required min={0}/><SelectField name="service_type" label="Service type" required>{['Regular servicing','Brake inspection','Oil & filter replacement','Battery service','Diagnostics','Vehicle cleaning','Roadside repair'].map(x=><option key={x}>{x}</option>)}</SelectField><SelectField name="center_id" label="Service center"><option value="">{"Not specified"}</option>{centerOptions}</SelectField><Field name="cost" label="Total charge (BDT)" type="number" min={0} required defaultValue={0}/><Field name="notes" label="Service notes"/></>}
+       {dialog==='bookingUpdate'&&selectedBooking&&<><p className="form-note">{selectedBooking.make} {selectedBooking.model} · {selectedBooking.service_type}</p><SelectField name="status" label="Update status" defaultValue={selectedBooking.status} required><option value={selectedBooking.status}>{'Keep current status'} · {display(selectedBooking.status)}</option>{nextBooking[selectedBooking.status]&&<option value={nextBooking[selectedBooking.status]}>{display(nextBooking[selectedBooking.status])}</option>}<option value="cancelled">{'Cancelled'}</option></SelectField><Field name="confirmed_date" label="Confirmed appointment date" type="date" defaultValue={short(selectedBooking.confirmed_date)==='—'?'':short(selectedBooking.confirmed_date)}/>{!selectedBooking.checked_in_at&&<><label className="form-note"><input type="checkbox" name="check_in"/> {'Vehicle has arrived — check in'}</label><Field name="intake_mileage" label="Current mileage (km)" type="number" min={bookingVehicle?.mileage??0} defaultValue={Math.max(bookingVehicle?.mileage??0,selectedBooking.requested_mileage??0)}/></>}{selectedBooking.checked_in_at&&<p className="form-note">{'Checked in'} · {selectedBooking.intake_mileage??'—'} km</p>}<SelectField name="technician_id" label="Assign mechanic" defaultValue={selectedBooking.technician_id||''}><option value="">{'Not assigned'}</option>{opt(availableMechanics.map(m=>({id:m.id,label:m.name+' · '+(m.specialty||'General maintenance')})))}</SelectField><Field name="final_charge" label="Final charge (BDT, required to complete)" type="number" min={0} step="0.01" defaultValue={selectedBooking.final_charge}/><label className="form-note"><input type="checkbox" name="quality_checked" defaultChecked={selectedBooking.quality_checked}/> {'Final quality check passed'}</label><Field name="notes" label="Customer concern / inspection notes" defaultValue={selectedBooking.notes}/><p className="form-note">{'Confirm the booking, check in the vehicle, assign an available mechanic, then start work. Complete after quality check and final charge.'}</p></>}
+       {dialog==='dispatch'&&selectedRoadside&&<><p className="form-note">{selectedRoadside.make} {selectedRoadside.model} · {selectedRoadside.problem}</p><label className="field"><span>{'Case status'}</span><select name="status" value={dispatchStatus} onChange={e=>setDispatchStatus(e.target.value)} required><option value={selectedRoadside.status}>{'Keep current status'} · {display(selectedRoadside.status)}</option>{nextRoadside[selectedRoadside.status]&&<option value={nextRoadside[selectedRoadside.status]}>{display(nextRoadside[selectedRoadside.status])}</option>}<option value="cancelled">{'Cancel request'}</option></select></label>{['assigned','on_the_way','arrived'].includes(dispatchStatus)?<SelectField name="technician_id" label="Mobile response team" defaultValue={selectedRoadside.technician_id||''} required><option value="">{'Select available team'}</option>{opt(availableTechs.map(t=>({id:t.id,label:t.name+' · '+t.categories.join(', ')})))}</SelectField>:<p className="form-note">{['pending','accepted'].includes(dispatchStatus)?'Accept the request first. Assign a mobile team in the next stage.':'The existing team assignment is retained in the case history.'}</p>}<div className="form-two"><Field name="eta_minutes" label="Confirmed ETA (minutes)" type="number" min={1} defaultValue={selectedRoadside.eta_minutes}/><Field name="estimated_charge" label="Estimated charge (BDT)" type="number" min={0} step="0.01" defaultValue={selectedRoadside.estimated_charge}/></div><Field name="service_performed" label="Service performed (required to complete)" defaultValue={selectedRoadside.service_performed}/><div className="form-two"><Field name="labour_cost" label="Labour charge" type="number" min={0} step="0.01" defaultValue={selectedRoadside.labour_cost}/><Field name="parts_cost" label="Parts cost" type="number" min={0} step="0.01" defaultValue={selectedRoadside.parts_cost}/></div><Field name="travel_cost" label="Travel / towing" type="number" min={0} step="0.01" defaultValue={selectedRoadside.travel_cost}/><Field name="resolution_notes" label="Technician notes" defaultValue={selectedRoadside.resolution_notes}/><p className="form-note">{"Status changes notify the owner. A technician becomes busy when assigned and available when the case closes."}</p></>}
+       {dialog==='service'&&<><SelectField name="vehicle_id" label="Vehicle" required><option value="">{"Select vehicle"}</option>{vehicleOptions}</SelectField><Field name="completed_on" label="Completed date" type="date" required defaultValue={now}/><Field name="mileage" label="Current mileage (km)" type="number" required min={0}/><SelectField name="service_type" label="Service type" required>{['Regular servicing','Brake inspection','Oil & filter replacement','Battery service','Diagnostics','Vehicle cleaning','Roadside repair'].map(x=><option key={x}>{x}</option>)}</SelectField><SelectField name="center_id" label="Service center"><option value="">{"Not specified"}</option>{centerOptions}</SelectField><Field name="cost" label="Total charge (BDT)" type="number" min={0} step="0.01" required defaultValue={0}/><Field name="notes" label="Service notes"/></>}
        {dialog==='document'&&<><SelectField name="vehicle_id" label="Vehicle" required><option value="">{"Select vehicle"}</option>{vehicleOptions}</SelectField><SelectField name="document_type" label="Document type" required>{['Registration record','Tax token','Insurance','Fitness certificate','Route permit','Warranty','Ownership copy'].map(x=><option key={x}>{x}</option>)}</SelectField><Field name="reference_number" label="Document/reference number"/><Field name="expires_on" label="Expiry date (if applicable)" type="date"/><Field name="notes" label="Record notes"/><p className="form-note">{"Dealer-recorded information. No government verification is performed."}</p></>}
        {dialog==='documentUpdate'&&selectedDocument&&<><p className="form-note">{selectedDocument.document_type} · {selectedDocument.make} {selectedDocument.model}</p><Field name="reference_number" label="Reference number" defaultValue={selectedDocument.reference_number}/><Field name="expires_on" label="New expiry date" type="date" defaultValue={short(selectedDocument.expires_on)==='—'?'':short(selectedDocument.expires_on)}/><Field name="notes" label="Notes" defaultValue={selectedDocument.notes}/></>}
        {dialog==='registrationEdit'&&dealer&&selectedVehicle&&<><p className="form-note">{selectedVehicle.make} {selectedVehicle.model} · {selectedVehicle.chassis_number}</p><Field name="registration_number" label="Registration number" required defaultValue={selectedVehicle.registration_number}/><p className="form-note">{'Record only an actually issued registration number. This does not register a vehicle with BRTA.'}</p></>}
        {dialog==='mileage'&&selectedVehicle&&<><p className="form-note">{selectedVehicle.make} {selectedVehicle.model}</p><p className="form-note">{"Mileage is the total distance driven, recorded from the vehicle odometer. It helps schedule maintenance and oil changes."}</p><Field name="mileage" label="Current odometer (km)" type="number" min={selectedVehicle.mileage} required defaultValue={selectedVehicle.mileage}/></>}
        {dialog==='consent'&&selectedVehicle&&<><p className="form-note">{selectedVehicle.make} {selectedVehicle.model}. Enable permission before sharing a phone check-in. Revoking permission removes the saved check-in. No GPS provider is connected.</p><SelectField name="consent" label="Permit dealer access to phone check-ins" defaultValue={String(selectedVehicle.gps_consent)}><option value="false">{"Do not permit"}</option><option value="true">{"Permit access"}</option></SelectField></>}
-       {error&&<div className="form-error">{error}</div>}
-       <div className="form-actions"><Button variant="muted" onClick={()=>setDialog(null)} disabled={busy}>{"Cancel"}</Button>{(dialog!=='vehicle'||vehicleCategory)&&<Button type="submit" disabled={busy}>{busy?'Saving…':dialog==='vehicle'?'Register vehicle':'Save changes'}<ArrowRight size={15}/></Button>}</div>
+       {dialog==='roadside'&&<RoadsideRequestFields vehicles={roadsideVehicles} hasVehicles={data.vehicles.length>0}/>}
+       {error&&<div className="form-error" role="alert">{error}</div>}
+       <div className="form-actions"><Button variant="muted" onClick={()=>setDialog(null)} disabled={busy}>{"Cancel"}</Button>{(dialog!=='vehicle'||vehicleCategory)&&(dialog!=='roadside'||roadsideVehicles.length>0)&&<Button type="submit" disabled={busy}>{busy?'Saving…':dialog==='vehicle'?'Register vehicle':dialog==='roadside'?'Send request':'Save changes'}<ArrowRight size={15}/></Button>}</div>
      </form>
    </div></div>}
  </div>;

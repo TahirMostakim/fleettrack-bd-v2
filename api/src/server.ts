@@ -245,7 +245,8 @@ app.patch('/api/vehicles/:id/registration',requireDealer,async(req,res)=>{
 app.patch('/api/vehicles/:id/mileage',requireDealer,async(req,res)=>{
   const {mileage}=z.object({mileage:integer}).parse(req.body);
   const {rows}=await query('UPDATE vehicles SET mileage=$2 WHERE id=$1 AND $2>=mileage RETURNING *',[req.params.id,mileage]);
-  ensure(rows[0],400,'Mileage cannot decrease or vehicle not found');broadcast();res.json(rows[0]);
+  ensure(rows[0],400,'Mileage cannot decrease or vehicle not found');
+  broadcast(rows[0].customer_id?[rows[0].customer_id]:[]);res.json(rows[0]);
 });
 app.patch('/api/vehicles/:id/missing',async(req,res)=>{
   const user=getId(req as AuthRequest);const data=z.object({reported_missing:z.boolean()}).parse(req.body);
@@ -296,13 +297,13 @@ app.post('/api/centers',requireDealer,async(req,res)=>{
   const data=z.object({name:inputText(),address:inputText(),phone:inputText(),opening_hours:z.string().default(''),
     latitude:z.coerce.number().min(-90).max(90).optional(),longitude:z.coerce.number().min(-180).max(180).optional()}).parse(req.body);
   const {rows}=await query('INSERT INTO service_centers(name,address,phone,opening_hours,latitude,longitude) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',[
-    data.name,data.address,data.phone,data.opening_hours,data.latitude??null,data.longitude??null]);broadcast();res.status(201).json(rows[0]);
+    data.name,data.address,data.phone,data.opening_hours,data.latitude??null,data.longitude??null]);io.emit('records:changed');res.status(201).json(rows[0]);
 });
 app.post('/api/packages',requireDealer,async(req,res)=>{
   const data=z.object({center_id:idText,name:inputText(),category,labour_cost:price,parts_estimate:price}).parse(req.body);
   const {rows}=await query('INSERT INTO service_packages(center_id,name,category,labour_cost,parts_estimate) VALUES($1,$2,$3,$4,$5) RETURNING *',
     [data.center_id,data.name,data.category,data.labour_cost,data.parts_estimate]);
-  broadcast();res.status(201).json(rows[0]);
+  io.emit('records:changed');res.status(201).json(rows[0]);
 });
 app.post('/api/technicians',requireDealer,async(req,res)=>{
   const data=z.object({name:inputText(),phone:inputText(),center_id:idText,categories:z.array(category).min(1),specialty:z.string().trim().max(120).default('General maintenance'),mobile_team:z.boolean().default(false)}).parse(req.body);
@@ -402,17 +403,24 @@ app.patch('/api/bookings/:id',requireDealer,async(req,res)=>{
 });
 app.post('/api/roadside',async(req,res)=>{
   const user=getId(req as AuthRequest);ensure(user.role==='customer',403,'Customer request only');
-  const data=z.object({vehicle_id:idText,problem:inputText(),details:z.string().default(''),address:z.string().default(''),
-    latitude:z.coerce.number().min(-90).max(90).optional(),longitude:z.coerce.number().min(-180).max(180).optional()}).parse(req.body);
-  ensure(data.address.trim() || (data.latitude!=null&&data.longitude!=null),400,'Share a location or enter an address');
-  await vehicleAccess(data.vehicle_id,user);
-  const existing=(await query("SELECT id FROM roadside_requests WHERE vehicle_id=$1 AND customer_id=$2 AND status NOT IN ('completed','cancelled')",[data.vehicle_id,user.id])).rows[0];
-  ensure(!existing,409,'Vehicle already has an active emergency request');
-  const {rows}=await query(`INSERT INTO roadside_requests(vehicle_id,customer_id,problem,details,address,latitude,longitude)
-    VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[data.vehicle_id,user.id,data.problem,data.details,data.address,data.latitude??null,data.longitude??null]);
-  await query('INSERT INTO roadside_status_history(request_id,from_status,to_status,changed_by) VALUES($1,$2,$3,$4)',[rows[0].id,null,'pending',user.id]);
-  await notifyDealers(`roadside:${rows[0].id}:new`,'New emergency roadside request',`${data.problem} — urgent customer assistance requested.`);
-  broadcast();res.status(201).json(rows[0]);
+  const data=z.object({vehicle_id:idText,problem:inputText(),details:z.string().trim().default(''),address:z.string().trim().default(''),
+    latitude:z.number().min(-90).max(90).optional(),longitude:z.number().min(-180).max(180).optional()}).parse(req.body);
+  ensure((data.latitude!==undefined)===(data.longitude!==undefined),400,'Provide both latitude and longitude');
+  ensure(data.address || data.latitude!==undefined,400,'Share a location or enter an address');
+
+  const request=await transaction(async db=>{
+    await vehicleAccess(data.vehicle_id,user,db);
+    const existing=(await db.query("SELECT id FROM roadside_requests WHERE vehicle_id=$1 AND status NOT IN ('completed','cancelled')",[data.vehicle_id])).rows[0];
+    ensure(!existing,409,'Vehicle already has an active emergency request');
+
+    const {rows}=await db.query(`INSERT INTO roadside_requests(vehicle_id,customer_id,problem,details,address,latitude,longitude)
+      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[data.vehicle_id,user.id,data.problem,data.details,data.address,data.latitude??null,data.longitude??null]);
+    const created=rows[0];
+    await db.query("INSERT INTO roadside_status_history(request_id,to_status,changed_by) VALUES($1,'pending',$2)",[created.id,user.id]);
+    await notifyDealers(`roadside:${created.id}:new`,'New emergency roadside request',`${data.problem} — urgent customer assistance requested.`,db);
+    return created;
+  });
+  broadcast([user.id]);res.status(201).json(request);
 });
 app.patch('/api/roadside/:id',requireDealer,async(req,res)=>{
   const data=z.object({status:z.enum(['pending','accepted','assigned','on_the_way','arrived','completed','cancelled']),
@@ -437,7 +445,6 @@ app.patch('/api/roadside/:id',requireDealer,async(req,res)=>{
     }
     const performed=data.service_performed??current.service_performed;
     if(data.status==='completed') {ensure(current.status==='arrived',409,'Mark team arrived first');ensure(performed.trim(),400,'Describe the completed service');}
-    const changed=current.status!==data.status || tech!==current.technician_id;
     const {rows}=await db.query(`UPDATE roadside_requests SET status=$2,technician_id=$3,eta_minutes=$4,estimated_charge=$5,
       service_performed=$6,resolution_notes=$7,labour_cost=$8,parts_cost=$9,travel_cost=$10,
       updated_at=now(),completed_at=CASE WHEN $2='completed' THEN now() ELSE completed_at END
@@ -455,8 +462,8 @@ app.patch('/api/roadside/:id',requireDealer,async(req,res)=>{
       const v=(await db.query('SELECT mileage FROM vehicles WHERE id=$1',[current.vehicle_id])).rows[0];
       const total=Number(rows[0].labour_cost)+Number(rows[0].parts_cost)+Number(rows[0].travel_cost);
       await db.query(`INSERT INTO service_records(vehicle_id,roadside_request_id,completed_on,mileage,service_type,cost,notes)
-        VALUES($1,$2,current_date,$3,$4,$5,$6) ON CONFLICT(roadside_request_id) DO NOTHING`,
-        [current.vehicle_id,current.id,v.mileage,performed,total,data.resolution_notes??current.resolution_notes]);
+        VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(roadside_request_id) DO NOTHING`,
+        [current.vehicle_id,current.id,today(),v.mileage,performed,total,data.resolution_notes??current.resolution_notes]);
     }
     return rows[0];
   });broadcast([outcome.customer_id]);res.json(outcome);
@@ -481,15 +488,20 @@ app.post('/api/services',requireDealer,async(req,res)=>{
         [v.id,data.mileage,data.completed_on,next.nextServiceDate,next.nextServiceMileage]);
     }
     if(v.customer_id) await notice(v.customer_id,`manualservice:${rows[0].id}`,'Service recorded',`${v.make} ${v.model}: ${data.service_type} completed.`,db);
-    return rows[0];
-  });broadcast();res.status(201).json(result);
+    return {record:rows[0],customerId:v.customer_id};
+  });broadcast(result.customerId?[result.customerId]:[]);res.status(201).json(result.record);
 });
+async function broadcastDocumentChange(vehicleId: string) {
+  const {rows}=await query('SELECT customer_id FROM vehicles WHERE id=$1',[vehicleId]);
+  const customerId=rows[0]?.customer_id;
+  broadcast(customerId?[customerId]:[]);
+}
 app.post('/api/documents',requireDealer,async(req,res)=>{
   const data=z.object({vehicle_id:idText,document_type:inputText(),reference_number:z.string().default(''),
     expires_on:optionalDate,notes:z.string().default('')}).parse(req.body);
   const {rows}=await query(`INSERT INTO documents(vehicle_id,document_type,reference_number,expires_on,notes)
     VALUES($1,$2,$3,$4,$5) RETURNING *`,[data.vehicle_id,data.document_type,data.reference_number,data.expires_on??null,data.notes]);
-  broadcast();res.status(201).json(rows[0]);
+  await broadcastDocumentChange(data.vehicle_id);res.status(201).json(rows[0]);
 });
 app.patch('/api/documents/:id',requireDealer,async(req,res)=>{
   const data=z.object({reference_number:z.string().default(''),expires_on:optionalDate,notes:z.string().default('')}).parse(req.body);
@@ -497,7 +509,7 @@ app.patch('/api/documents/:id',requireDealer,async(req,res)=>{
   const {rows}=await query('UPDATE documents SET reference_number=$2,expires_on=$3,notes=$4 WHERE id=$1 RETURNING *',
     [req.params.id,data.reference_number,data.expires_on??null,data.notes]);
   await query('UPDATE notifications SET is_read=true WHERE event_key LIKE $1',[`document:${req.params.id}:%`]);
-  broadcast();res.json(rows[0]);
+  await broadcastDocumentChange(current.vehicle_id);res.json(rows[0]);
 });
 app.patch('/api/notifications/:id/read',async(req,res)=>{
   const user=getId(req as AuthRequest);
