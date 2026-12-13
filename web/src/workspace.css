@@ -1,0 +1,100 @@
+:root { color-scheme: light; }
+.sign-in {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: #f4f7fa;
+}
+.sign-in .login-form-card {
+  padding: clamp(20px, 5vw, 38px);
+  background: white;
+  border: 1px solid #dee5eb;
+  border-radius: 16px;
+  box-shadow: 0 8px 32px #163b5910;
+}
+.sign-in h1 { font-size: 24px; text-align: center; letter-spacing: -.7px; }
+.sign-in .ft-brand-logo { display: block; margin: 0 auto 12px; width: 125px; }
+.sign-in .role-helper { text-align: center; color: #556576; line-height: 1.5; }
+.sign-in .role-switch button.selected, .sign-in .btn.primary,
+.app .dashboard-actions .btn.primary { background: #155f89; color: white; box-shadow: none; }
+.sign-in .btn.primary:hover, .app .dashboard-actions .btn.primary:hover { background: #104766; }
+
+.ft-themed-app .body { background: #f5f7fa; }
+.ft-themed-app .body::before, .app .sidebar::before, .app .metric::before,
+.app .ft-brand-logo__ambient, .sign-in .ft-brand-logo__ambient,
+.app .ft-brand-logo__beam, .sign-in .ft-brand-logo__beam { display: none; }
+.ft-brand-logo, .ft-brand-logo img, .ft-brand-logo:hover, .ft-brand-logo:hover img {
+  animation: none;
+  transform: none;
+  filter: none;
+}
+.app .sidebar {
+  padding: 12px;
+  background: #fff;
+  border-right: 1px solid #dfe6ed;
+  box-shadow: none;
+  overflow: hidden;
+}
+.sidebar .brand.ft-sidebar-brand { padding: 0; margin: 0 auto; flex: none; }
+.sidebar .ft-brand-logo--sidebar { width: 115px; }
+.sidebar .sidebar-divider { margin: 8px; background: #e4e9ee; }
+.sidebar .nav-links { gap: 3px; overflow-y: auto; min-height: 0; flex: 1; scrollbar-width: thin; }
+.sidebar .nav-links button, .sidebar .sidebar-bottom > button {
+  color: #405168;
+  font-size: 13px;
+  padding: 9px 12px;
+  min-height: 39px;
+  flex-shrink: 0;
+  border-radius: 7px;
+}
+.sidebar .nav-links button:hover, .sidebar .sidebar-bottom > button:hover {
+  color: #133e65;
+  background: #f0f4f8;
+  transform: none;
+}
+.app .sidebar .nav-links button.on {
+  background: #e6f2fa;
+  color: #105680;
+  border-color: transparent;
+  box-shadow: none;
+}
+.app .sidebar .nav-links button.on svg { color: inherit; filter: none; }
+.sidebar .sidebar-bottom { flex: none; margin-top: 10px; padding-top: 8px; border-top: 1px solid #e4e9ee; }
+.app .topbar { background: white; height: 72px; box-shadow: none; }
+.app .user-chip { background: #e6f2fa; color: #14547b; box-shadow: none; border-radius: 50%; }
+.dashboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.dashboard-actions h2 { color: #1c3247; font-size: clamp(20px, 2vw, 26px); letter-spacing: -.6px; overflow-wrap: anywhere; }
+.dashboard-actions .quick-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; }
+.dashboard-actions .btn { border-radius: 8px; }
+.app .metric, .app .pane, .app .ft-business-tile {
+  background: #fff;
+  border: 1px solid #dfe6ed;
+  box-shadow: 0 2px 4px #21344904;
+  border-radius: 12px;
+  transform: none;
+}
+.app .ft-business-tile:hover { border-color: #709ab2; background: #fafdff; }
+.app .metric { min-height: 0; padding: 16px; }
+.app .metric-icon, .app .ft-business-icon { box-shadow: none; width: 34px; height: 34px; border-radius: 9px; }
+.app .metric span, .app .metric small, .app .pane-head p { color: #58677a; }
+.app .metric small { font-size: 11px; }
+.app .metric strong, .app .ft-business-tile strong { font-variant-numeric: tabular-nums; color: #1b344c; }
+.app .pane::before { display: none; }
+.app .empty { min-height: 98px; background: #f8fafc; border: 0; }
+@media (max-width: 640px) {
+  .app .topbar { height: 62px; padding-inline: 12px; }
+  .app .topbar h1 { font-size: 16px; letter-spacing: -.3px; }
+  .app .topbar .ft-topbar-page-icon, .app .topbar .ft-topbar-brand { display: none; }
+  .app .topbar-actions { gap: 5px; }
+  .app .dashboard-actions .btn { padding-inline: 11px; }
+  .app .dashboard-actions h2 { font-size: 21px; }
+  .app .metric { padding: 12px; }
+}

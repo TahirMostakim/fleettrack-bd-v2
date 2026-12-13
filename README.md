@@ -20,7 +20,7 @@ A new, original full-stack CSE internship project. This is **not** a Figma Make 
 - **Vehicle cards:** Car, Motorcycle, CNG, Truck and Bus category cards now use content-driven height so the count and bottom navigation button remain visible on smaller screens.
 - **Maps that degrade gracefully:** The interactive raster map remains available, but if map tiles fail (including some Codespaces environments), the **saved location directory still works**. Workshops and customer-shared roadside pins link to **Google Maps / Directions** without needing an embedded Google API key.
 - **Owner device location (opt-in):** Owners can explicitly ask the browser for their present location; that local view does **not** grant the dealer continuous vehicle tracking. Roadside request coordinates are sent only when a user explicitly submits the request; the separate phone check-in workflow also requires explicit consent.
-- **Language:** Persistent **EN / বাংলা** switch on the login screen and inside both account workspaces. Key navigation, main forms, major workflow panels and statuses are translated; some free-form text or secondary notification content may still be English.
+- The interface is English-only and uses a light theme. Choose Dealer or Customer on the sign-in screen. Use Sign out in the sidebar to end a session.
 - **Audit:** See [Requirements & UX audit](docs/REQUIREMENTS_UX_AUDIT_2026-12-09.md) for the verified code features, incomplete integrations and remaining user/device testing.
 
 These changes preserve the existing dashboard/sidebar look and the PostgreSQL-backed dealer/customer business logic. They are **not** the discarded 3D showroom redesign.
@@ -55,7 +55,7 @@ These changes preserve the existing dashboard/sidebar look and the PostgreSQL-ba
 - Local demo seeding creates 18 identified vehicles across cars, motorcycles, CNG three-wheelers, trucks and buses. The default customer has the Corolla and a Honda CBR 150R. Other demo vehicles remain inventory for test-drive simulation; existing additional records are not reassigned.
 - Dealer sees every demo vehicle; customer receives only owned vehicles from the API. Yellow moving icons are synthetic repeatable demo trajectories, not live GPS telemetry or road-following routes. Production hides demo route identifiers. Actual owner phone check-ins remain separate.
 - The map uses ordinary HTTPS raster tiles and browser image rendering, so WebGL and the vector style provider are no longer required. Zoom, drag, category filter, marker details and pause are supported. If tiles fail, a clearly labeled coordinate grid and directory remain usable. Set VITE_MAP_TILE_URL for a suitable raster provider. Default OSM tiles are for modest interactive demo use; respect https://operations.osmfoundation.org/policies/tiles/ and use a suitable provider for larger deployment.
-- Light/dark preference is stored locally and available on the login screen and both workspaces.
+- Existing local databases can run `npm run db:init` to update the original fixture labels and identifiers without resetting accounts or reloading inventory.
 - Run npm run demo to apply the additive database migration and seed the fleet. For an already-running database, run npm run db:init and npm run db:seed before restarting.
 
 ## Dealer / customer workspace isolation

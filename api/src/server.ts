@@ -607,15 +607,15 @@ app.use((err:unknown,_req:Request,res:Response,_next:NextFunction)=>{
   // PostgreSQL errors should not masquerade as an invalid email/password.
   if(['ECONNREFUSED','ETIMEDOUT','ENOTFOUND','57P03'].includes(String(e.code||''))) {
     console.error('Database connection error:',e);
-    return res.status(503).json({error:'Database unavailable. Start PostgreSQL and run npm run demo in the project root.'});
+    return res.status(503).json({error:'Database unavailable. Please try again shortly.'});
   }
   if(e.code==='42P01') {
     console.error('Database table missing:',e);
-    return res.status(503).json({error:'Database tables are missing. Initialize them with npm run db:init, then npm run db:seed.'});
+    return res.status(503).json({error:'Database setup is incomplete. Contact your administrator.'});
   }
   if(e.code==='28P01') {
     console.error('Database authentication error:',e);
-    return res.status(503).json({error:'Database credentials do not match your PostgreSQL setup. Check api/.env.'});
+    return res.status(503).json({error:'Database connection failed. Contact your administrator.'});
   }
   const status=e.status||500;
   if(status===500)console.error(e);

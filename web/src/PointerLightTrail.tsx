@@ -13,14 +13,13 @@ export function PointerLightTrail(){
   const draw=(now:number)=>{
    frame=0;const dt=lastFrame?Math.min((now-lastFrame)/1000,.05):.016;lastFrame=now;
    ctx.clearRect(0,0,w,h);
-   const dark=document.documentElement.dataset.theme==='dark';
    for(let i=puffs.length-1;i>=0;i--){
     const p=puffs[i],age=(now-p.born)/p.life;if(age>=1){puffs.splice(i,1);continue;}
     p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.97;p.vy-=dt*3;
-    const radius=p.radius+age*21,opacity=(1-age)**1.6*(dark?.20:.13);
+    const radius=p.radius+age*21,opacity=(1-age)**1.6*.13;
     const x=p.x+Math.sin(age*5+p.drift)*age*7,y=p.y;
     const gradient=ctx.createRadialGradient(x,y,0,x,y,radius);
-    const color=dark?'207,217,228':'90,101,113';
+    const color='90,101,113';
     gradient.addColorStop(0,'rgba('+color+','+opacity+')');gradient.addColorStop(.45,'rgba('+color+','+opacity*.65+')');gradient.addColorStop(1,'rgba('+color+',0)');
     ctx.fillStyle=gradient;ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill();
    }

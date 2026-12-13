@@ -7,7 +7,7 @@ export class ApiError extends Error { constructor(message:string,public status:n
 
 function apiUnavailable(): string {
   return import.meta.env.DEV
-    ? 'Backend is not running. In Codespaces, stop the frontend server (Ctrl+C), then run npm run demo in the project root. The database and API must be running for login.'
+    ? 'Unable to reach FleetTrack. Check your connection and try again.'
     : 'The FleetTrack server is temporarily unavailable. Please try again later.';
 }
 
@@ -34,7 +34,7 @@ export async function api<T>(path:string,options:RequestInit={}):Promise<T>{
     if(response.status===401&&expected&&accountKey===expected){bindAccount(null);window.dispatchEvent(new Event('fleettrack-session-ended'));}
     if (typeof body.error==='string') {
       if (response.status>=500 && import.meta.env.DEV)
-        throw new Error(body.error+' Check your API/database terminal, or restart with npm run demo.');
+        throw new Error(body.error+' Please try again shortly.');
       throw new ApiError(body.error,response.status);
     }
     if (response.status>=500) throw new Error(apiUnavailable());

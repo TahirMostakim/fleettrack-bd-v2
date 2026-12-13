@@ -1,3 +1,4 @@
+import { upgradeFixtures } from './upgradeFixtures.js';
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import {randomUUID} from 'node:crypto';
@@ -13,6 +14,7 @@ if(adminEmail.toLowerCase()===customerEmail.toLowerCase())throw new Error('Deale
 const db=await pool.connect();
 try {
   await db.query('BEGIN');
+  await upgradeFixtures(db);
   // Keep existing demo user IDs and foreign-key relationships when upgrading a seeded local database.
   await db.query("UPDATE users SET email=$1 WHERE email=$2 AND role='dealer' AND NOT EXISTS (SELECT 1 FROM users WHERE email=$1)",[adminEmail,'admin@fleettrack.local']);
   await db.query("UPDATE users SET email=$1 WHERE email=$2 AND role='customer' AND NOT EXISTS (SELECT 1 FROM users WHERE email=$1)",[customerEmail,'customer@fleettrack.local']);
@@ -22,9 +24,9 @@ try {
     if(existing&&existing.role!==role)throw new Error('Demo account has an unexpected role: '+email+'. Check the configured demo emails.');
   }
   const dealer=(await db.query(`INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,$3,$4,'dealer')
-    ON CONFLICT(email) DO UPDATE SET full_name=EXCLUDED.full_name,password_hash=EXCLUDED.password_hash RETURNING id`,['FleetTrack Motors',adminEmail,'01X-0000-0001',await bcrypt.hash(adminPassword,12)])).rows[0];
+    ON CONFLICT(email) DO UPDATE SET full_name=CASE WHEN users.full_name IN ('FleetTrack Motors','Demo Dealer','Demo Customer','Demo Admin','') THEN EXCLUDED.full_name ELSE users.full_name END,password_hash=EXCLUDED.password_hash RETURNING id`,['Nafis Ahmed',adminEmail,'01X-0000-0001',await bcrypt.hash(adminPassword,12)])).rows[0];
   const customer=(await db.query(`INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,$3,$4,'customer')
-    ON CONFLICT(email) DO UPDATE SET full_name=EXCLUDED.full_name,password_hash=EXCLUDED.password_hash RETURNING id`,['Sajid Rahman',customerEmail,'01X-0000-0002',await bcrypt.hash(customerPassword,12)])).rows[0];
+    ON CONFLICT(email) DO UPDATE SET full_name=CASE WHEN users.full_name IN ('FleetTrack Motors','Demo Dealer','Demo Customer','Demo Admin','') THEN EXCLUDED.full_name ELSE users.full_name END,password_hash=EXCLUDED.password_hash RETURNING id`,['Sajid Rahman',customerEmail,'01X-0000-0002',await bcrypt.hash(customerPassword,12)])).rows[0];
   await db.query("UPDATE service_centers SET name='FleetTrack Tejgaon Service Hub' WHERE name='FleetTrack Workshop (Demo)' AND NOT EXISTS(SELECT 1 FROM service_centers WHERE name='FleetTrack Tejgaon Service Hub')");
   const center=(await db.query(`INSERT INTO service_centers(name,address,phone,opening_hours,latitude,longitude)
     SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM service_centers WHERE name=$1) RETURNING id`,[
@@ -32,18 +34,18 @@ try {
     (await db.query('SELECT id FROM service_centers WHERE name=$1',['FleetTrack Tejgaon Service Hub'])).rows[0];
   const v=(await db.query(`INSERT INTO vehicles(make,model,category,year,registration_number,chassis_number,engine_number,mileage,status,customer_id,
     service_interval_km,service_interval_months,last_service_date,last_service_mileage,next_service_date,next_service_mileage,cleaning_interval_days,last_cleaned_at)
-    VALUES('Toyota','Corolla','Car',2020,'DEMO-DHAKA-101','DEMO-CHASSIS-001','DEMO-ENG-001',24300,'sold',$1,5000,6,'2026-08-15',20000,'2027-02-15',25000,21,'2026-11-25')
+    VALUES('Toyota','Corolla','Car',2020,'DHAKA-101','FT26CH001','FT26EN001',24300,'sold',$1,5000,6,'2026-08-15',20000,'2027-02-15',25000,21,'2026-11-25')
     ON CONFLICT(chassis_number) DO UPDATE SET chassis_number=EXCLUDED.chassis_number RETURNING id`,[customer.id])).rows[0];
   await db.query(`INSERT INTO sales(vehicle_id,customer_id,invoice_number,sale_price,sold_at,delivered_at,recorded_by)
-    VALUES($1,$2,'DEMO-INV-001',2850000,'2026-09-10','2026-09-12',$3)
+    VALUES($1,$2,'INV-26-001',2850000,'2026-09-10','2026-09-12',$3)
     ON CONFLICT(vehicle_id) DO NOTHING`,[v.id,customer.id,dealer.id]);
   for(const [oldName,newName] of [["Demo Mobile Team A","Tejgaon Rapid Response"],["Demo Mobile Team B","Dhaka North Rescue"],["Demo Mobile Team C","Heavy Vehicle Rescue"],["Demo Mobile Team D","Dhaka South Response"]])await db.query("UPDATE technicians SET name=$2 WHERE name=$1 AND center_id=$3 AND NOT EXISTS(SELECT 1 FROM technicians WHERE name=$2 AND center_id=$3)",[oldName,newName,center.id]);
   await db.query(`INSERT INTO technicians(name,phone,center_id,categories)
     SELECT 'Tejgaon Rapid Response','01700000011',$1,ARRAY['Car','Motorcycle','CNG']::text[]
     WHERE NOT EXISTS (SELECT 1 FROM technicians WHERE name='Tejgaon Rapid Response')`,[center.id]);
   await db.query(`INSERT INTO documents(vehicle_id,document_type,reference_number,expires_on,notes)
-    SELECT $1,'Insurance','DEMO-INS-001','2027-01-15','Demo data: not verified'
-    WHERE NOT EXISTS (SELECT 1 FROM documents WHERE vehicle_id=$1 AND reference_number='DEMO-INS-001')`,[v.id]);
+    SELECT $1,'Insurance','INS-26-001','2027-01-15',''
+    WHERE NOT EXISTS (SELECT 1 FROM documents WHERE vehicle_id=$1 AND reference_number='INS-26-001')`,[v.id]);
   // The original demo Corolla plus 17 new records. Re-running the seed never creates duplicates
   // or reassigns an existing additional vehicle that was sold through the normal workflow.
   await db.query('UPDATE vehicles SET demo_route=0 WHERE id=$1',[v.id]);
@@ -73,12 +75,12 @@ try {
     const row=(await db.query(`INSERT INTO vehicles(make,model,category,year,registration_number,chassis_number,engine_number,mileage,status,customer_id,demo_route)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
       ON CONFLICT(chassis_number) DO NOTHING RETURNING id`,
-      [make,model,category,year,owned?'DEMO-DHAKA-102':null,'DEMO-CHASSIS-'+code,'DEMO-ENG-'+code,1200+route*640,owned?'sold':'in_stock',owned?customer.id:null,route])).rows[0];
+      [make,model,category,year,owned?'DHAKA-102':null,'FT26CH'+code,'FT26EN'+code,1200+route*640,owned?'sold':'in_stock',owned?customer.id:null,route])).rows[0];
     if(owned&&row){
       await db.query(`INSERT INTO sales(vehicle_id,customer_id,invoice_number,sale_price,sold_at,delivered_at,recorded_by)
-        VALUES($1,$2,'DEMO-INV-002',$3,'2026-11-15','2026-11-16',$4) ON CONFLICT(vehicle_id) DO NOTHING`,[row.id,customer.id,price,dealer.id]);
+        VALUES($1,$2,'INV-26-002',$3,'2026-11-15','2026-11-16',$4) ON CONFLICT(vehicle_id) DO NOTHING`,[row.id,customer.id,price,dealer.id]);
       await db.query(`INSERT INTO documents(vehicle_id,document_type,reference_number,expires_on,notes)
-        VALUES($1,'Insurance','DEMO-INS-002','2027-11-15','Demo data: not verified')`,[row.id]);
+        VALUES($1,'Insurance','INS-26-002','2027-11-15','')`,[row.id]);
     }
   }
   // Fictional Bangladeshi workshop personnel; no real contact details.
@@ -96,12 +98,12 @@ try {
   ] as const;
   for(const [name,specialty,categories] of mechanics)await db.query(
     `INSERT INTO technicians(name,phone,center_id,categories,specialty)
-      SELECT $1,'Demo — no real number',$2,$3::text[],$4
+      SELECT $1,'',$2,$3::text[],$4
       WHERE NOT EXISTS(SELECT 1 FROM technicians WHERE name=$1 AND center_id=$2)`,[name,center.id,categories,specialty]);
   // Add six more completed demo sales without overwriting existing ownership.
   const demoBuyers=['Fahim Rahman','Nusrat Jahan','Md. Saiful Islam'];
   for(const [i,name] of demoBuyers.entries()){
-    const email='demo-buyer-'+(i+1)+'@fleettrack.invalid';
+    const email='buyer-'+(i+1)+'@fleettrack.invalid';
     await db.query(`INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,'', $3,'customer') ON CONFLICT(email) DO NOTHING`,[name,email,await bcrypt.hash(randomUUID(),12)]);
     const buyer=(await db.query("SELECT id FROM users WHERE email=$1 AND role='customer'",[email])).rows[0];
     if(!buyer)continue;
@@ -109,14 +111,14 @@ try {
       const row=(await db.query("SELECT * FROM vehicles WHERE demo_route=$1 AND status='in_stock' AND customer_id IS NULL AND NOT EXISTS (SELECT 1 FROM sales WHERE vehicle_id=vehicles.id) FOR UPDATE",[route])).rows[0];
       if(!row)continue;
       const code=String(route+1).padStart(3,'0'),amount=demoFleet[route-1][4];
-      await db.query("UPDATE vehicles SET status='sold',customer_id=$2,registration_number=COALESCE(registration_number,$3) WHERE id=$1",[row.id,buyer.id,'DEMO-DHAKA-'+(101+route)]);
-      await db.query("INSERT INTO sales(vehicle_id,customer_id,invoice_number,sale_price,sold_at,delivered_at,recorded_by) VALUES($1,$2,$3,$4,'2026-11-20','2026-11-21',$5)",[row.id,buyer.id,'DEMO-INV-'+code,amount,dealer.id]);
+      await db.query("UPDATE vehicles SET status='sold',customer_id=$2,registration_number=COALESCE(registration_number,$3) WHERE id=$1",[row.id,buyer.id,'DHAKA-'+(101+route)]);
+      await db.query("INSERT INTO sales(vehicle_id,customer_id,invoice_number,sale_price,sold_at,delivered_at,recorded_by) VALUES($1,$2,$3,$4,'2026-11-20','2026-11-21',$5)",[row.id,buyer.id,'INV-26-'+code,amount,dealer.id]);
     }
   }
   await db.query("UPDATE technicians SET mobile_team=true WHERE name='Tejgaon Rapid Response' AND center_id=$1",[center.id]);
   for(const [name,specialty] of [['Dhaka North Rescue','Motorcycle & CNG rescue'],['Heavy Vehicle Rescue','Heavy vehicle assistance'],['Dhaka South Response','General roadside assistance']]){
     await db.query(`INSERT INTO technicians(name,phone,center_id,categories,specialty,mobile_team)
-      SELECT $1,'Demo — no real number',$2,ARRAY['Car','Motorcycle','CNG','Truck','Bus']::text[],$3,true
+      SELECT $1,'',$2,ARRAY['Car','Motorcycle','CNG','Truck','Bus']::text[],$3,true
       WHERE NOT EXISTS(SELECT 1 FROM technicians WHERE name=$1 AND center_id=$2)`,[name,center.id,specialty]);
   }
   const parts=[
@@ -158,7 +160,7 @@ try {
       let remaining=Math.max(0,5-count);
       for(let i=0;i<20&&remaining>0;i++){
         const [make,model,year,amount]=models[i%models.length];
-        const tag='FT-SAMPLE-'+category.toUpperCase()+'-'+status.toUpperCase()+'-'+String(i+1).padStart(2,'0');
+        const tag='FT-26-'+category.toUpperCase()+'-'+status.toUpperCase()+'-'+String(i+1).padStart(2,'0');
         if((await db.query('SELECT 1 FROM vehicles WHERE chassis_number=$1',[tag])).rowCount)continue;
         let ownerId:string|null=null;
         if(status==='sold'){
@@ -171,7 +173,7 @@ try {
         }
         const row=(await db.query(`INSERT INTO vehicles(make,model,category,year,registration_number,chassis_number,engine_number,mileage,status,customer_id,service_interval_km,service_interval_months)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,5000,6) ON CONFLICT(chassis_number) DO NOTHING RETURNING id`,
-          [make,model,category,year,status==='sold'?'FT-REG-'+tag.slice(10):null,tag,tag+'-ENG',status==='sold'?7500+i*1300:100+i*35,status,ownerId])).rows[0];
+          [make,model,category,year,status==='sold'?'FT-REG-'+tag.slice(6):null,tag,tag+'-ENG',status==='sold'?7500+i*1300:100+i*35,status,ownerId])).rows[0];
         if(!row)continue;
         if(ownerId)await db.query("INSERT INTO sales(vehicle_id,customer_id,invoice_number,sale_price,sold_at,delivered_at,recorded_by) VALUES($1,$2,$3,$4,'2026-11-24','2026-11-25',$5)",[row.id,ownerId,'INV-'+tag,amount,dealer.id]);
         remaining--;
@@ -182,7 +184,7 @@ try {
   // Clearly non-dialable sample contacts, not real Bangladeshi phone numbers.
   const knownUsers=[{id:dealer.id,number:'01X-0000-0001'},{id:customer.id,number:'01X-0000-0002'}];
   for(const entry of knownUsers)await db.query("UPDATE users SET phone=$2 WHERE id=$1 AND (phone='' OR phone IN ('01700000000','01800000000'))",[entry.id,entry.number]);
-  for(let i=0;i<demoBuyers.length;i++)await db.query("UPDATE users SET phone=$2 WHERE email=$1 AND phone=''",['demo-buyer-'+(i+1)+'@fleettrack.invalid','01X-0000-'+String(20+i).padStart(4,'0')]);
+  for(let i=0;i<demoBuyers.length;i++)await db.query("UPDATE users SET phone=$2 WHERE email=$1 AND phone=''",['buyer-'+(i+1)+'@fleettrack.invalid','01X-0000-'+String(20+i).padStart(4,'0')]);
   for(const [i,[name]] of mechanics.entries())await db.query("UPDATE technicians SET phone=$3 WHERE name=$1 AND center_id=$2 AND (phone='' OR phone='Demo — no real number')",[name,center.id,'01X-0000-'+String(40+i).padStart(4,'0')]);
   for(const [i,name] of ['Tejgaon Rapid Response','Dhaka North Rescue','Heavy Vehicle Rescue','Dhaka South Response'].entries())await db.query("UPDATE technicians SET phone=$3 WHERE name=$1 AND center_id=$2 AND (phone='' OR phone IN ('Demo — no real number','01700000011'))",[name,center.id,'01X-0000-'+String(60+i).padStart(4,'0')]);
   await db.query("UPDATE service_centers SET phone='01X-0000-0010' WHERE id=$1 AND phone='01700000000'",[center.id]);
@@ -235,5 +237,5 @@ try {
   ] as const;
   for(const [sku,name,category,types,price,stock] of moreParts)await db.query(`INSERT INTO spare_parts(sku,name,category,vehicle_types,compatibility,price,stock) VALUES($1,$2,$3,$4,'Confirm manufacturer specification, dimensions and exact fitment before purchase',$5,$6) ON CONFLICT(sku) DO NOTHING`,[sku,name,category,types,price,stock]);
   await db.query('COMMIT');
-  console.log('Demo seed complete. Dealer:',adminEmail,'Customer:',customerEmail);
+  console.log('Local accounts ready. Dealer:',adminEmail,'Customer:',customerEmail);
 } catch(e) { await db.query('ROLLBACK'); throw e; } finally {db.release(); await pool.end();}
