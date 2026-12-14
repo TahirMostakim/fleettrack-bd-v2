@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS roadside_requests (
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
   completed_at timestamptz
 );
+ALTER TABLE roadside_requests ADD COLUMN IF NOT EXISTS callback_phone text NOT NULL DEFAULT '';
 -- A technician cannot be assigned to two simultaneous emergency jobs.
 CREATE UNIQUE INDEX IF NOT EXISTS unique_active_technician
   ON roadside_requests(technician_id)

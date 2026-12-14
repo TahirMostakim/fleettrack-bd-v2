@@ -35,7 +35,7 @@ These changes preserve the existing dashboard/sidebar look and the PostgreSQL-ba
 - Existing Codespace data is preserved. Stop the old processes, pull main and run npm run demo. If readiness fails, the terminal identifies the startup error; do not reset the database just to fix a connection issue.
 
 ## Roadside teams, messaging and spare parts
-- The Dealer chooses a response team after accepting a roadside case. The roster starts with four Motorcycle teams, four CNG teams, and three each for Car, Truck and Bus. Use **Roadside dispatch → Add response team** to add one and choose its supported categories. The assignment form lists the teams available for that vehicle type.
+- The Dealer can call the customer from a roadside case using the callback number on the request or the customer's saved phone. After accepting the case, choose an available rescue team. The local roster starts with four teams each for Motorcycle, CNG, Car, Truck and Bus. Use **Roadside dispatch → Add response team** to add one and choose its supported categories.
 - The default local Dealer display name is **FleetTrack Motors**. Click the profile in the Dealer header to save a company or dealership name.
 - Demo seeding adds six sales to three fictional buyer accounts, producing eight sold and ten in-stock vehicles on a fresh demo database. The default customer retains two owned vehicles. Existing sales and real customer assignments are not overwritten by the additional sale seed.
 - Messages: persistent customer/dealership chat, Socket.IO change events and reconnect polling. Dealer sees customer conversations; customers can access only their own conversation.

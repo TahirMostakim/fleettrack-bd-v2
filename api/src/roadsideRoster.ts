@@ -4,9 +4,9 @@ export const localDealerName = 'FleetTrack Motors';
 const sampleTeamGroups = [
   {category: 'Motorcycle', label: 'Motorcycle', count: 4},
   {category: 'CNG', label: 'CNG', count: 4},
-  {category: 'Car', label: 'Car', count: 3},
-  {category: 'Truck', label: 'Truck', count: 3},
-  {category: 'Bus', label: 'Bus', count: 3}
+  {category: 'Car', label: 'Car', count: 4},
+  {category: 'Truck', label: 'Truck', count: 4},
+  {category: 'Bus', label: 'Bus', count: 4}
 ];
 
 // Stable IDs make setup repeatable and keep earlier assignments intact.

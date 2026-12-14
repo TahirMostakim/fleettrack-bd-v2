@@ -3,7 +3,7 @@ import {io, type Socket} from 'socket.io-client';
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowRight, Bell, CalendarDays, CarFront, Check,
   CheckCircle2, ChevronRight, CircleHelp, ClipboardList, Clock3, Database, FileText,
-  Gauge, LayoutDashboard, LifeBuoy, LogOut, MapPin, Menu, Pencil, Plus, Search, Wifi, WifiOff, RefreshCcw,
+  Gauge, LayoutDashboard, LifeBuoy, LogOut, MapPin, Menu, Pencil, Phone, Plus, Search, Wifi, WifiOff, RefreshCcw,
   ShieldCheck, Users, Wrench, X
 } from 'lucide-react';
 // Keep the interactive map separate from the critical login and dashboard bundle.
@@ -59,6 +59,17 @@ function SelectField({name,label,children,required=false,defaultValue}:{name:str
   return <Field name={name} label={label} required={required}><select name={name} defaultValue={defaultValue||''} required={required}>{children}</select></Field>;
 }
 const opt=(a:{id:string;label:string}[])=>(a.map(x=><option value={x.id} key={x.id}>{x.label}</option>));
+function dialablePhone(raw?:string|null){
+  const phone=raw?.replace(/[\s()-]/g,'')??'';
+  return /^\+?\d{7,15}$/.test(phone)?phone:'';
+}
+function RoadsideCustomerContact({request}:{request:Roadside}){
+  const phone=dialablePhone(request.callback_phone)||dialablePhone(request.customer_phone);
+  return <div className="roadside-customer-contact">
+    <div><strong>{request.customer_name||'Customer'}</strong><small>{phone||'No callback number provided'}</small></div>
+    {phone&&<a className="btn muted" href={'tel:'+phone} aria-label="Call now"><Phone size={16} aria-hidden="true"/>Call now</a>}
+  </div>;
+}
 function RoadsideRequestFields({vehicles, hasVehicles}:{vehicles:Vehicle[];hasVehicles:boolean}){
   const [coords,setCoords]=useState<{latitude:number;longitude:number}|null>(null);
   const [locating,setLocating]=useState(false);
@@ -96,6 +107,11 @@ function RoadsideRequestFields({vehicles, hasVehicles}:{vehicles:Vehicle[];hasVe
     </SelectField>
     <Field name="problem" label="What happened?" placeholder="Flat tyre, battery failure, engine trouble…" required/>
     <Field name="details" label="Additional details" placeholder="Anything the response team should know"/>
+    <label className="field">
+      <span>Callback phone (optional)</span>
+      <input name="callback_phone" type="tel" autoComplete="tel" maxLength={32} placeholder="Your reachable number" aria-describedby="roadside-callback-hint"/>
+    </label>
+    <p className="form-note" id="roadside-callback-hint">The dealer can call this number about your request. Leave it blank to use the number on your account.</p>
     <Field name="address" label="Address or nearby landmark" placeholder="Road, area, or a nearby landmark" required={!coords}/>
     <div className="action-cluster">
       <Button variant="muted" onClick={requestLocation} disabled={locating||!!coords}><MapPin size={16}/>Use my location</Button>
@@ -341,7 +357,7 @@ function Workspace({user,onLogout,onProfileChange}:{user:User;onLogout:(role:Rol
     const latitude=n('latitude'),longitude=n('longitude');
     const location=latitude!==null&&longitude!==null?{latitude,longitude}:{};
     return perform(()=>post('/roadside',{
-     vehicle_id:s('vehicle_id'),problem:s('problem'),details:s('details'),address:s('address'),...location
+     vehicle_id:s('vehicle_id'),problem:s('problem'),details:s('details'),address:s('address'),callback_phone:s('callback_phone'),...location
     }),'Roadside request sent to dealership');
    }
    case 'dispatch':return perform(()=>patch(`/roadside/${selected}`,{status:dispatchStatus,technician_id:['pending','accepted','cancelled'].includes(dispatchStatus)?null:s('technician_id')||selectedRoadside?.technician_id||null,eta_minutes:n('eta_minutes'),estimated_charge:n('estimated_charge'),service_performed:s('service_performed'),resolution_notes:s('resolution_notes'),labour_cost:n('labour_cost')||0,parts_cost:n('parts_cost')||0,travel_cost:n('travel_cost')||0}),'Roadside request updated');
@@ -454,14 +470,22 @@ function Workspace({user,onLogout,onProfileChange}:{user:User;onLogout:(role:Rol
          <div className="page-intro slim"><div><p className="eyebrow">{"ASSISTANCE DESK"}</p><h2>{dealer?'Roadside dispatch':'Request roadside support'}</h2><p>{dealer?'Assign an available mobile team and update the owner at each stage.':'Share your location or type a nearby landmark to request support.'}</p></div>{!dealer&&<Button variant="danger" onClick={()=>open('roadside')}><LifeBuoy size={16}/>{" Request help"}</Button>}</div>
          <Pane title={dealer?'Emergency request queue':'My emergency requests'} sub="Status history and customer notifications are saved to the database">
            {data.requests.length?<div className="request-grid">{data.requests.map(r=>{
-             const phone=r.technician_phone?.replace(/[\s()-]/g,'')??'';
-             const canCall=/^\+?\d{7,15}$/.test(phone);
+             const phone=dialablePhone(r.technician_phone);
+             const next=nextRoadside[r.status];
              return <div className="case-card" key={r.id}>
              <div className="case-header"><div><span className="case-id">CASE {r.id.slice(0,8).toUpperCase()}</span><h3>{r.problem}</h3></div><Badge status={r.status}/></div>
              <p className="case-vehicle"><CarFront size={15}/>{r.make} {r.model}</p><p className="case-address"><MapPin size={15}/>{r.address||'GPS location shared'}</p>
              {r.details&&<p>{r.details}</p>}
+             {dealer&&next&&<RoadsideCustomerContact request={r}/>}
              <div className="case-meta"><div><small>{"Assigned team"}</small><strong>{r.technician_name||'Awaiting assignment'}</strong></div><div><small>{"Confirmed ETA"}</small><strong>{r.eta_minutes?`${r.eta_minutes} minutes`:'Not confirmed'}</strong></div></div>
-             <div className="case-foot"><span>Submitted {short(r.created_at)}</span>{dealer&&nextRoadside[r.status]?<Button onClick={()=>open('dispatch',r.id)} variant="muted">{"Manage "}<ChevronRight size={15}/></Button>:canCall?<a href={'tel:'+phone} className="text-action">{"Call team "}<ArrowRight size={15}/></a>:null}</div>
+             <div className="case-foot">
+               <span>Submitted {short(r.created_at)}</span>
+               {dealer&&next
+                 ? <Button onClick={()=>open('dispatch',r.id)} variant="muted">
+                     {r.status==='pending'?'Review request':r.status==='accepted'?'Assign rescue team':'Manage'}<ChevronRight size={15}/>
+                   </Button>
+                 : !dealer&&next&&phone&&<a href={'tel:'+phone} className="text-action">Call team <ArrowRight size={15}/></a>}
+             </div>
              {r.latitude!=null&&r.longitude!=null&&<a className="case-maplink" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${r.latitude},${r.longitude}`}>{"Open customer-shared map pin "}<ArrowRight size={14}/></a>}
            </div>})}</div>:<Empty label="No roadside cases" detail={dealer?'Requests will appear after an owner submits one.':'Use Request help to start a new case.'}/>}
          </Pane>
@@ -579,6 +603,7 @@ function Workspace({user,onLogout,onProfileChange}:{user:User;onLogout:(role:Rol
        {dialog==='bookingUpdate'&&selectedBooking&&<><p className="form-note">{selectedBooking.make} {selectedBooking.model} · {selectedBooking.service_type}</p><SelectField name="status" label="Update status" defaultValue={selectedBooking.status} required><option value={selectedBooking.status}>{'Keep current status'} · {display(selectedBooking.status)}</option>{nextBooking[selectedBooking.status]&&<option value={nextBooking[selectedBooking.status]}>{display(nextBooking[selectedBooking.status])}</option>}<option value="cancelled">{'Cancelled'}</option></SelectField><Field name="confirmed_date" label="Confirmed appointment date" type="date" defaultValue={short(selectedBooking.confirmed_date)==='—'?'':short(selectedBooking.confirmed_date)}/>{!selectedBooking.checked_in_at&&<><label className="form-note"><input type="checkbox" name="check_in"/> {'Vehicle has arrived — check in'}</label><Field name="intake_mileage" label="Current mileage (km)" type="number" min={bookingVehicle?.mileage??0} defaultValue={Math.max(bookingVehicle?.mileage??0,selectedBooking.requested_mileage??0)}/></>}{selectedBooking.checked_in_at&&<p className="form-note">{'Checked in'} · {selectedBooking.intake_mileage??'—'} km</p>}<SelectField name="technician_id" label="Assign mechanic" defaultValue={selectedBooking.technician_id||''}><option value="">{'Not assigned'}</option>{opt(availableMechanics.map(m=>({id:m.id,label:m.name+' · '+(m.specialty||'General maintenance')})))}</SelectField><Field name="final_charge" label="Final charge (BDT, required to complete)" type="number" min={0} step="0.01" defaultValue={selectedBooking.final_charge}/><label className="form-note"><input type="checkbox" name="quality_checked" defaultChecked={selectedBooking.quality_checked}/> {'Final quality check passed'}</label><Field name="notes" label="Customer concern / inspection notes" defaultValue={selectedBooking.notes}/><p className="form-note">{'Confirm the booking, check in the vehicle, assign an available mechanic, then start work. Complete after quality check and final charge.'}</p></>}
        {dialog==='dispatch'&&selectedRoadside&&<>
          <p className="form-note">{selectedRoadside.make} {selectedRoadside.model} · {selectedRoadside.problem}</p>
+         <RoadsideCustomerContact request={selectedRoadside}/>
          <label className="field">
            <span>Case status</span>
            <select name="status" value={dispatchStatus} onChange={e=>setDispatchStatus(e.target.value)} required>
@@ -588,15 +613,15 @@ function Workspace({user,onLogout,onProfileChange}:{user:User;onLogout:(role:Rol
            </select>
          </label>
          {dispatchNeedsTeam
-           ? <>
-               <SelectField name="technician_id" label="Mobile response team" defaultValue={selectedRoadside.technician_id||''} required>
-                 <option value="">Choose a team</option>
-                 {opt(availableTechs.map(team=>({id:team.id,label:`${team.name} · ${team.center_name}${team.id===selectedRoadside.technician_id?' · Currently assigned':''}`})))}
-               </SelectField>
+           ? <fieldset className="dispatch-team-list">
+               <legend>Choose a rescue team</legend>
                {availableTechs.length
-                 ? <p className="form-note">Choose any listed team for this case.</p>
+                 ? <div className="dispatch-team-options">{availableTechs.map(team=><label className="dispatch-team-option" key={team.id}>
+                     <input type="radio" name="technician_id" value={team.id} defaultChecked={team.id===selectedRoadside.technician_id} required/>
+                     <span><strong>{team.name}</strong><small>{team.center_name} · {team.id===selectedRoadside.technician_id?'Currently assigned':'Available'}</small></span>
+                   </label>)}</div>
                  : <p className="field-help field-help--warning" role="status">No available team covers this vehicle. Add a response team or wait for one to become available.</p>}
-             </>
+             </fieldset>
            : <p className="form-note">{['pending','accepted'].includes(dispatchStatus)
                ? 'Accept the request first. Then choose a response team.'
                : 'The existing team assignment is retained in the case history.'}</p>}
@@ -620,7 +645,7 @@ function Workspace({user,onLogout,onProfileChange}:{user:User;onLogout:(role:Rol
        {dialog==='consent'&&selectedVehicle&&<><p className="form-note">{selectedVehicle.make} {selectedVehicle.model}. Enable permission before sharing a phone check-in. Revoking permission removes the saved check-in. No GPS provider is connected.</p><SelectField name="consent" label="Permit dealer access to phone check-ins" defaultValue={String(selectedVehicle.gps_consent)}><option value="false">{"Do not permit"}</option><option value="true">{"Permit access"}</option></SelectField></>}
        {dialog==='roadside'&&<RoadsideRequestFields vehicles={roadsideVehicles} hasVehicles={data.vehicles.length>0}/>}
        {error&&<div className="form-error" role="alert">{error}</div>}
-       <div className="form-actions"><Button variant="muted" onClick={()=>setDialog(null)} disabled={busy}>{"Cancel"}</Button>{(dialog!=='vehicle'||vehicleCategory)&&(dialog!=='roadside'||roadsideVehicles.length>0)&&<Button type="submit" disabled={busy||(dispatchNeedsTeam&&!availableTechs.length)}>{busy?'Saving…':dialog==='vehicle'?'Register vehicle':dialog==='roadside'?'Send request':'Save changes'}<ArrowRight size={15}/></Button>}</div>
+       <div className="form-actions"><Button variant="muted" onClick={()=>setDialog(null)} disabled={busy}>{"Cancel"}</Button>{(dialog!=='vehicle'||vehicleCategory)&&(dialog!=='roadside'||roadsideVehicles.length>0)&&<Button type="submit" disabled={busy||(dispatchNeedsTeam&&!availableTechs.length)}>{busy?'Saving…':dialog==='vehicle'?'Register vehicle':dialog==='roadside'?'Send request':dialog==='dispatch'&&selectedRoadside?.status==='pending'&&dispatchStatus==='accepted'?'Accept request':dialog==='dispatch'&&selectedRoadside?.status==='accepted'&&dispatchStatus==='assigned'?'Assign rescue team':'Save changes'}<ArrowRight size={15}/></Button>}</div>
      </form>
    </div></div>}
  </div>;

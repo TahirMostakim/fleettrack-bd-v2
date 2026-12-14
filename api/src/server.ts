@@ -181,7 +181,16 @@ app.get('/api/overview',async(req,res)=>{
       AND c.shared_at>now()-interval '24 hours' ${user.role==='dealer'?'':'AND c.owner_id=$1'}
     ORDER BY c.shared_at DESC`,scope)).rows;
   const bookings=(await query(`SELECT b.*,v.make,v.model,c.name AS center_name,t.name AS technician_name FROM service_bookings b JOIN vehicles v ON b.vehicle_id=v.id JOIN service_centers c ON c.id=b.center_id LEFT JOIN technicians t ON t.id=b.technician_id ${user.role==='dealer'?'':'WHERE b.customer_id=$1'} ORDER BY b.created_at DESC`,scope)).rows;
-  const requests=(await query(`SELECT r.*,v.make,v.model,t.name AS technician_name,t.phone AS technician_phone FROM roadside_requests r JOIN vehicles v ON v.id=r.vehicle_id LEFT JOIN technicians t ON t.id=r.technician_id ${user.role==='dealer'?'':'WHERE r.customer_id=$1'} ORDER BY r.created_at DESC`,scope)).rows;
+  const requests=(await query(`
+    SELECT r.*,v.make,v.model,t.name AS technician_name,t.phone AS technician_phone
+      ${user.role==='dealer'?',owner.full_name AS customer_name,owner.phone AS customer_phone':''}
+    FROM roadside_requests r
+    JOIN vehicles v ON r.vehicle_id=v.id
+    JOIN users owner ON owner.id=r.customer_id
+    LEFT JOIN technicians t ON t.id=r.technician_id
+    ${user.role==='dealer'?'':'WHERE r.customer_id=$1'}
+    ORDER BY r.created_at DESC
+  `,scope)).rows;
   const services=(await query(`SELECT s.*,v.make,v.model FROM service_records s JOIN vehicles v ON v.id=s.vehicle_id ${user.role==='dealer'?'':'WHERE v.customer_id=$1'} ORDER BY s.completed_on DESC LIMIT 100`,scope)).rows;
   const documents=(await query(`SELECT d.*,v.make,v.model FROM documents d JOIN vehicles v ON v.id=d.vehicle_id ${user.role==='dealer'?'':'WHERE v.customer_id=$1'} ORDER BY d.expires_on NULLS LAST`,scope)).rows;
   const centers=(await query('SELECT * FROM service_centers ORDER BY name')).rows;
@@ -412,7 +421,10 @@ app.patch('/api/bookings/:id',requireDealer,async(req,res)=>{
 app.post('/api/roadside',async(req,res)=>{
   const user=getId(req as AuthRequest);ensure(user.role==='customer',403,'Customer request only');
   const data=z.object({vehicle_id:idText,problem:inputText(),details:z.string().trim().default(''),address:z.string().trim().default(''),
+    callback_phone:z.string().trim().max(32).default(''),
     latitude:z.number().min(-90).max(90).optional(),longitude:z.number().min(-180).max(180).optional()}).parse(req.body);
+  const callback=data.callback_phone.replace(/[\s()-]/g,'');
+  ensure(!data.callback_phone||/^\+?\d{7,15}$/.test(callback),400,'Enter a valid callback phone number');
   ensure((data.latitude!==undefined)===(data.longitude!==undefined),400,'Provide both latitude and longitude');
   ensure(data.address || data.latitude!==undefined,400,'Share a location or enter an address');
 
@@ -421,8 +433,8 @@ app.post('/api/roadside',async(req,res)=>{
     const existing=(await db.query("SELECT id FROM roadside_requests WHERE vehicle_id=$1 AND status NOT IN ('completed','cancelled')",[data.vehicle_id])).rows[0];
     ensure(!existing,409,'Vehicle already has an active emergency request');
 
-    const {rows}=await db.query(`INSERT INTO roadside_requests(vehicle_id,customer_id,problem,details,address,latitude,longitude)
-      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[data.vehicle_id,user.id,data.problem,data.details,data.address,data.latitude??null,data.longitude??null]);
+    const {rows}=await db.query(`INSERT INTO roadside_requests(vehicle_id,customer_id,problem,details,address,latitude,longitude,callback_phone)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,[data.vehicle_id,user.id,data.problem,data.details,data.address,data.latitude??null,data.longitude??null,callback]);
     const created=rows[0];
     await db.query("INSERT INTO roadside_status_history(request_id,to_status,changed_by) VALUES($1,'pending',$2)",[created.id,user.id]);
     await notifyDealers(`roadside:${created.id}:new`,'New emergency roadside request',`${data.problem} — urgent customer assistance requested.`,db);

@@ -82,6 +82,34 @@
 .team-category-fields legend { padding: 0 4px; font-weight: 700; }
 .team-category-fields .checks { display: flex; flex-wrap: wrap; gap: 8px 15px; }
 .team-category-fields .checks label { display: inline-flex; align-items: center; gap: 4px; }
+.roadside-customer-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 8px 10px;
+  margin-block: 8px;
+  border: 1px solid #dee5eb;
+  border-radius: 8px;
+  background: #f7f9fc;
+}
+.roadside-customer-contact small, .dispatch-team-option small { display: block; color: #58677a; }
+.dispatch-team-list { min-width: 0; margin: 0; padding: 0; border: 0; }
+.dispatch-team-list legend { margin-bottom: 8px; font-weight: 700; }
+.dispatch-team-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dispatch-team-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #dee5eb;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.dispatch-team-option:hover, .dispatch-team-option:has(input:checked) { background: #e6f2fa; border-color: #709ab2; }
+.dispatch-team-option input { accent-color: #155f89; flex: none; margin-top: 3px; }
+.dispatch-team-option span { overflow-wrap: anywhere; }
 .dashboard-actions {
   display: flex;
   flex-wrap: wrap;
@@ -115,6 +143,7 @@
   .app .topbar-actions { gap: 5px; }
   .app .dealer-profile-trigger { padding: 0; }
   .app .dealer-profile-trigger svg { display: none; }
+  .dispatch-team-options { grid-template-columns: minmax(0, 1fr); }
   .app .dashboard-actions .btn { padding-inline: 11px; }
   .app .dashboard-actions h2 { font-size: 21px; }
   .app .metric { padding: 12px; }

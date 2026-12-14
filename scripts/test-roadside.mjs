@@ -48,16 +48,25 @@ const dispatch = (id, body, status = 200) => call('/roadside/' + id, {method: 'P
 const first = {vehicle_id: car.id, problem: 'Flat tyre', details: 'Meet at the main gate'};
 await request(first, 400);
 await request({...first, latitude: 23.77}, 400);
-const {data: roadside} = await request({...first, address: 'Tejgaon, Dhaka'}, 201);
+await request({...first, address: 'Tejgaon, Dhaka', callback_phone: 'placeholder-01X'}, 400);
+const {data: roadside} = await request({...first, address: 'Tejgaon, Dhaka', callback_phone: '+1 (202) 555-0123'}, 201);
 await request({...first, address: 'Same vehicle'}, 409);
 assert.equal(roadside.status, 'pending');
 
 const {data: dealerView} = await call('/overview', {session: dealer});
-assert.ok(dealerView.requests.some(entry => entry.id === roadside.id && entry.details === first.details));
+const dealerCase = dealerView.requests.find(entry => entry.id === roadside.id);
+assert.equal(dealerCase.details, first.details);
+assert.equal(dealerCase.callback_phone, '+12025550123');
+assert.ok(dealerCase.customer_name);
+assert.equal(dealerCase.customer_phone, '01X-0000-0002');
+const {data: customerView} = await call('/overview', {session: customer});
+const customerCase = customerView.requests.find(entry => entry.id === roadside.id);
+assert.equal(customerCase.callback_phone, '+12025550123');
+assert.ok(!('customer_phone' in customerCase));
 assert.ok(dealerView.notifications.some(entry => entry.event_key === `roadside:${roadside.id}:new`));
 const roster = dealerView.technicians.filter(team => team.mobile_team && team.enabled);
-for (const [category, minimum] of Object.entries({Motorcycle: 4, CNG: 4, Car: 3, Truck: 3, Bus: 3})) {
-  assert.ok(roster.filter(team => team.categories.includes(category)).length >= minimum, category);
+for (const category of ['Motorcycle', 'CNG', 'Car', 'Truck', 'Bus']) {
+  assert.ok(roster.filter(team => team.categories.includes(category)).length >= 4, category);
 }
 const {data: team} = await call('/technicians', {
   method: 'POST', session: dealer, status: 201,
