@@ -35,7 +35,8 @@ These changes preserve the existing dashboard/sidebar look and the PostgreSQL-ba
 - Existing Codespace data is preserved. Stop the old processes, pull main and run npm run demo. If readiness fails, the terminal identifies the startup error; do not reset the database just to fix a connection issue.
 
 ## Roadside teams, messaging and spare parts
-- Roadside acceptance is separate from team assignment. The team field appears only in assignment or active dispatch stages; four demo mobile teams are seeded separately from ten workshop mechanics. A mobile team can be assigned only if its vehicle capabilities match and it is available.
+- The Dealer chooses a response team after accepting a roadside case. The roster starts with four Motorcycle teams, four CNG teams, and three each for Car, Truck and Bus. Use **Roadside dispatch → Add response team** to add one and choose its supported categories. The assignment form lists the teams available for that vehicle type.
+- The default local Dealer display name is **FleetTrack Motors**. Click the profile in the Dealer header to save a company or dealership name.
 - Demo seeding adds six sales to three fictional buyer accounts, producing eight sold and ten in-stock vehicles on a fresh demo database. The default customer retains two owned vehicles. Existing sales and real customer assignments are not overwritten by the additional sale seed.
 - Messages: persistent customer/dealership chat, Socket.IO change events and reconnect polling. Dealer sees customer conversations; customers can access only their own conversation.
 - Parts: 20 fictional sample listings, ten categories, original category illustrations, model/part-number fitment notes, stock and pricing management, delivery address and telephone, order and preorder handling. Generic category art is not an actual product photograph. All prices are illustrative.
@@ -55,7 +56,7 @@ These changes preserve the existing dashboard/sidebar look and the PostgreSQL-ba
 - Local demo seeding creates 18 identified vehicles across cars, motorcycles, CNG three-wheelers, trucks and buses. The default customer has the Corolla and a Honda CBR 150R. Other demo vehicles remain inventory for test-drive simulation; existing additional records are not reassigned.
 - Dealer sees every demo vehicle; customer receives only owned vehicles from the API. Yellow moving icons are synthetic repeatable demo trajectories, not live GPS telemetry or road-following routes. Production hides demo route identifiers. Actual owner phone check-ins remain separate.
 - The map uses ordinary HTTPS raster tiles and browser image rendering, so WebGL and the vector style provider are no longer required. Zoom, drag, category filter, marker details and pause are supported. If tiles fail, a clearly labeled coordinate grid and directory remain usable. Set VITE_MAP_TILE_URL for a suitable raster provider. Default OSM tiles are for modest interactive demo use; respect https://operations.osmfoundation.org/policies/tiles/ and use a suitable provider for larger deployment.
-- Existing local databases can run `npm run db:init` to update the original fixture labels and identifiers without resetting accounts or reloading inventory.
+- Existing local databases can run `npm run db:init` to add the response roster and update the original fixture labels without resetting accounts or reloading inventory. Existing teams and assignments stay linked.
 - Run npm run demo to apply the additive database migration and seed the fleet. For an already-running database, run npm run db:init and npm run db:seed before restarting.
 
 ## Dealer / customer workspace isolation

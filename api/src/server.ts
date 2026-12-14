@@ -124,6 +124,14 @@ app.post('/api/auth/login', async(req,res)=>{
 app.post('/api/auth/logout',(_req,res)=>{res.clearCookie(sessionCookie,cookieOptions);res.clearCookie('ft_session',cookieOptions);res.json({ok:true});});
 app.get('/api/health',async(_req,res)=>{await query('SELECT 1');res.json({status:'ok',database:'connected'});});
 app.get('/api/me',authenticated,(req,res)=>res.json({user:getId(req as AuthRequest)}));
+app.patch('/api/me/profile',requireDealer,async(req,res)=>{
+  const {full_name}=z.object({full_name:z.string().trim().min(2).max(80)}).parse(req.body);
+  const user=getId(req as AuthRequest);
+  const {rows}=await query("UPDATE users SET full_name=$2 WHERE id=$1 AND role='dealer' RETURNING id,full_name,role",
+    [user.id,full_name]);
+  ensure(rows[0],404,'Dealer profile not found');
+  res.json({user:rows[0]});
+});
 
 async function syncReminders(user:Identity) {
   const {rows:vs}=await query("SELECT v.*,u.id AS owner_id FROM vehicles v LEFT JOIN users u ON u.id=v.customer_id WHERE $1='dealer' OR v.customer_id=$2",[user.role,user.id]);

@@ -63,6 +63,25 @@
 .sidebar .sidebar-bottom { flex: none; margin-top: 10px; padding-top: 8px; border-top: 1px solid #e4e9ee; }
 .app .topbar { background: white; height: 72px; box-shadow: none; }
 .app .user-chip { background: #e6f2fa; color: #14547b; box-shadow: none; border-radius: 50%; }
+.dealer-profile-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 245px;
+  padding: 3px 6px 3px 3px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: #405168;
+  background: transparent;
+}
+.dealer-profile-trigger .user-chip, .dealer-profile-trigger svg { flex: none; }
+.dealer-profile-trigger .greeting { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dealer-profile-trigger:hover, .dealer-profile-trigger:focus-visible { background: #f0f4f8; border-color: #dee5eb; }
+.team-category-fields { margin: 0; min-width: 0; border: 1px solid #dee5eb; border-radius: 8px; }
+.team-category-fields legend { padding: 0 4px; font-weight: 700; }
+.team-category-fields .checks { display: flex; flex-wrap: wrap; gap: 8px 15px; }
+.team-category-fields .checks label { display: inline-flex; align-items: center; gap: 4px; }
 .dashboard-actions {
   display: flex;
   flex-wrap: wrap;
@@ -94,6 +113,8 @@
   .app .topbar h1 { font-size: 16px; letter-spacing: -.3px; }
   .app .topbar .ft-topbar-page-icon, .app .topbar .ft-topbar-brand { display: none; }
   .app .topbar-actions { gap: 5px; }
+  .app .dealer-profile-trigger { padding: 0; }
+  .app .dealer-profile-trigger svg { display: none; }
   .app .dashboard-actions .btn { padding-inline: 11px; }
   .app .dashboard-actions h2 { font-size: 21px; }
   .app .metric { padding: 12px; }

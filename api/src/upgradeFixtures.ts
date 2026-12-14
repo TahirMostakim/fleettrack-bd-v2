@@ -1,14 +1,17 @@
 import type { Pool, PoolClient } from 'pg';
+import { ensureLocalRoadsideRoster, localDealerName } from './roadsideRoster.js';
 
 // Only the local fixture identifiers are eligible. Keep IDs and ownership links intact.
 export async function upgradeFixtures(db: Pool | PoolClient) {
   if (process.env.NODE_ENV === 'production') return;
 
   await db.query(`
-    UPDATE users SET full_name = 'Nafis Ahmed'
-      WHERE role = 'dealer' AND full_name = 'FleetTrack Motors'
-      AND email IN ('admin@gmail.com', 'admin@fleettrack.local');
+    UPDATE users SET full_name = $1
+      WHERE role = 'dealer' AND full_name = 'Nafis Ahmed'
+      AND email IN ('admin@gmail.com', 'admin@fleettrack.local')
+  `, [localDealerName]);
 
+  await db.query(`
     UPDATE users SET email = replace(email, 'demo-buyer-', 'buyer-')
       WHERE role = 'customer' AND email ~ '^demo-buyer-[1-3]@fleettrack[.]invalid$';
 
@@ -38,4 +41,5 @@ export async function upgradeFixtures(db: Pool | PoolClient) {
       engine_number = replace(engine_number, 'FT-SAMPLE-', 'FT-26-')
       WHERE chassis_number ~ '^FT-SAMPLE-(CAR|MOTORCYCLE|CNG|TRUCK|BUS)-(SOLD|IN_STOCK)-[0-9]{2}$';
   `);
+  await ensureLocalRoadsideRoster(db);
 }

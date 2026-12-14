@@ -28,6 +28,16 @@ async function login(email, role) {
 
 const dealer = await login('admin@gmail.com', 'dealer');
 const customer = await login('customer@gmail.com', 'customer');
+const {data: initialProfile} = await call('/me', {session: dealer});
+await call('/me/profile', {method: 'PATCH', session: customer, body: {full_name: 'Customer rename'}, status: 403});
+await call('/me/profile', {method: 'PATCH', session: dealer, body: {full_name: ' '}, status: 400});
+const {data: profile} = await call('/me/profile', {
+  method: 'PATCH', session: dealer, body: {full_name: ' Dhaka Motor House '}
+});
+assert.equal(profile.user.id, initialProfile.user.id);
+assert.equal(profile.user.full_name, 'Dhaka Motor House');
+assert.equal((await call('/me', {session: dealer})).data.user.full_name, 'Dhaka Motor House');
+await call('/me/profile', {method: 'PATCH', session: dealer, body: {full_name: initialProfile.user.full_name}});
 const {data: ownerView} = await call('/overview', {session: customer});
 const car = ownerView.vehicles.find(vehicle => vehicle.category === 'Car');
 const bike = ownerView.vehicles.find(vehicle => vehicle.category === 'Motorcycle');
@@ -45,12 +55,30 @@ assert.equal(roadside.status, 'pending');
 const {data: dealerView} = await call('/overview', {session: dealer});
 assert.ok(dealerView.requests.some(entry => entry.id === roadside.id && entry.details === first.details));
 assert.ok(dealerView.notifications.some(entry => entry.event_key === `roadside:${roadside.id}:new`));
-const team = dealerView.technicians.find(t => t.mobile_team && t.enabled && !t.busy && t.categories.includes('Car'));
-assert.ok(team);
+const roster = dealerView.technicians.filter(team => team.mobile_team && team.enabled);
+for (const [category, minimum] of Object.entries({Motorcycle: 4, CNG: 4, Car: 3, Truck: 3, Bus: 3})) {
+  assert.ok(roster.filter(team => team.categories.includes(category)).length >= minimum, category);
+}
+const {data: team} = await call('/technicians', {
+  method: 'POST', session: dealer, status: 201,
+  body: {
+    name: 'Dispatch test response team', phone: '01X-0000-0999', center_id: dealerView.centers[0].id,
+    categories: ['Car', 'Motorcycle'], specialty: 'Roadside assistance', mobile_team: true
+  }
+});
+const truckTeam = roster.find(t => t.categories.length === 1 && t.categories.includes('Truck'));
+assert.ok(truckTeam);
 
 await dispatch(roadside.id, {status: 'assigned', technician_id: team.id}, 409);
 await dispatch(roadside.id, {status: 'accepted'});
+await dispatch(roadside.id, {status: 'assigned', technician_id: truckTeam.id}, 400);
 await dispatch(roadside.id, {status: 'assigned', technician_id: team.id, eta_minutes: 25});
+const {data: pin} = await request({vehicle_id: bike.id, problem: 'Battery issue', latitude: 23.77, longitude: 90.38}, 201);
+assert.equal(pin.address, '');
+assert.equal(Number(pin.latitude), 23.77);
+assert.equal(Number(pin.longitude), 90.38);
+await dispatch(pin.id, {status: 'accepted'});
+await dispatch(pin.id, {status: 'assigned', technician_id: team.id}, 409);
 await dispatch(roadside.id, {status: 'on_the_way'});
 await dispatch(roadside.id, {status: 'arrived'});
 await dispatch(roadside.id, {status: 'completed'}, 400);
@@ -66,9 +94,6 @@ assert.equal(services.length, 1);
 assert.equal(Number(services[0].cost), 500.25);
 assert.match(services[0].completed_on, /^\d{4}-\d{2}-\d{2}$/);
 
-const {data: pin} = await request({vehicle_id: bike.id, problem: 'Battery issue', latitude: 23.77, longitude: 90.38}, 201);
-assert.equal(pin.address, '');
-assert.equal(Number(pin.latitude), 23.77);
-assert.equal(Number(pin.longitude), 90.38);
+await dispatch(pin.id, {status: 'assigned', technician_id: team.id});
 await dispatch(pin.id, {status: 'cancelled'});
-console.log('Roadside request, pin, dispatch, completion, status history and service charge checks passed.');
+console.log('Dealer profile, roadside roster, manual assignment, availability, GPS pin and completion checks passed.');

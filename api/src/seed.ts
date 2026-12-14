@@ -1,4 +1,5 @@
 import { upgradeFixtures } from './upgradeFixtures.js';
+import { ensureLocalRoadsideRoster, localDealerName } from './roadsideRoster.js';
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import {randomUUID} from 'node:crypto';
@@ -24,7 +25,7 @@ try {
     if(existing&&existing.role!==role)throw new Error('Demo account has an unexpected role: '+email+'. Check the configured demo emails.');
   }
   const dealer=(await db.query(`INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,$3,$4,'dealer')
-    ON CONFLICT(email) DO UPDATE SET full_name=CASE WHEN users.full_name IN ('FleetTrack Motors','Demo Dealer','Demo Customer','Demo Admin','') THEN EXCLUDED.full_name ELSE users.full_name END,password_hash=EXCLUDED.password_hash RETURNING id`,['Nafis Ahmed',adminEmail,'01X-0000-0001',await bcrypt.hash(adminPassword,12)])).rows[0];
+    ON CONFLICT(email) DO UPDATE SET full_name=CASE WHEN users.full_name IN ('Demo Dealer','Demo Customer','Demo Admin','') THEN EXCLUDED.full_name ELSE users.full_name END,password_hash=EXCLUDED.password_hash RETURNING id`,[localDealerName,adminEmail,'01X-0000-0001',await bcrypt.hash(adminPassword,12)])).rows[0];
   const customer=(await db.query(`INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,$3,$4,'customer')
     ON CONFLICT(email) DO UPDATE SET full_name=CASE WHEN users.full_name IN ('FleetTrack Motors','Demo Dealer','Demo Customer','Demo Admin','') THEN EXCLUDED.full_name ELSE users.full_name END,password_hash=EXCLUDED.password_hash RETURNING id`,['Sajid Rahman',customerEmail,'01X-0000-0002',await bcrypt.hash(customerPassword,12)])).rows[0];
   await db.query("UPDATE service_centers SET name='FleetTrack Tejgaon Service Hub' WHERE name='FleetTrack Workshop (Demo)' AND NOT EXISTS(SELECT 1 FROM service_centers WHERE name='FleetTrack Tejgaon Service Hub')");
@@ -40,9 +41,6 @@ try {
     VALUES($1,$2,'INV-26-001',2850000,'2026-09-10','2026-09-12',$3)
     ON CONFLICT(vehicle_id) DO NOTHING`,[v.id,customer.id,dealer.id]);
   for(const [oldName,newName] of [["Demo Mobile Team A","Tejgaon Rapid Response"],["Demo Mobile Team B","Dhaka North Rescue"],["Demo Mobile Team C","Heavy Vehicle Rescue"],["Demo Mobile Team D","Dhaka South Response"]])await db.query("UPDATE technicians SET name=$2 WHERE name=$1 AND center_id=$3 AND NOT EXISTS(SELECT 1 FROM technicians WHERE name=$2 AND center_id=$3)",[oldName,newName,center.id]);
-  await db.query(`INSERT INTO technicians(name,phone,center_id,categories)
-    SELECT 'Tejgaon Rapid Response','01700000011',$1,ARRAY['Car','Motorcycle','CNG']::text[]
-    WHERE NOT EXISTS (SELECT 1 FROM technicians WHERE name='Tejgaon Rapid Response')`,[center.id]);
   await db.query(`INSERT INTO documents(vehicle_id,document_type,reference_number,expires_on,notes)
     SELECT $1,'Insurance','INS-26-001','2027-01-15',''
     WHERE NOT EXISTS (SELECT 1 FROM documents WHERE vehicle_id=$1 AND reference_number='INS-26-001')`,[v.id]);
@@ -116,11 +114,7 @@ try {
     }
   }
   await db.query("UPDATE technicians SET mobile_team=true WHERE name='Tejgaon Rapid Response' AND center_id=$1",[center.id]);
-  for(const [name,specialty] of [['Dhaka North Rescue','Motorcycle & CNG rescue'],['Heavy Vehicle Rescue','Heavy vehicle assistance'],['Dhaka South Response','General roadside assistance']]){
-    await db.query(`INSERT INTO technicians(name,phone,center_id,categories,specialty,mobile_team)
-      SELECT $1,'',$2,ARRAY['Car','Motorcycle','CNG','Truck','Bus']::text[],$3,true
-      WHERE NOT EXISTS(SELECT 1 FROM technicians WHERE name=$1 AND center_id=$2)`,[name,center.id,specialty]);
-  }
+  await ensureLocalRoadsideRoster(db);
   const parts=[
     ['ENG-01','Spark plug','Engine',['Car','Motorcycle','CNG'],450,24],
     ['ENG-02','Piston ring set','Engine',['Car','Truck','Bus'],3200,0],
